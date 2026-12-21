@@ -186,8 +186,8 @@ later visits go straight to the dashboard. You don't need to be live for this: t
 you go live. To switch to another username, use **Settings** in the sidebar.
 
 The dashboard is a live view of your room: your status and totals at the top, your chat with filters (followers,
-friends, minimum follower count, hidden words), highlighted gifts and subscriptions, a gifts column with your top
-gifters, and an optional video preview. Likes, joins and other events stay out of it. The overlay URLs and their
+friends, minimum follower count, hidden words), highlighted gifts and subscriptions, and a gifts column with your top
+gifters. Likes, joins and other events stay out of it. The overlay URLs and their
 options are on the [Overlays page](#overlays-page).
 
 It shows who's live and the room's numbers at the top,
@@ -207,8 +207,6 @@ your chat in the middle, and gifts on the right. Likes, joins and other noise st
   the edge and use the arrow keys. The width is remembered.
 - **Silence** (the eye button on a message): hides that person in tiklive only. They can still chat on TikTok, and
   everyone else still sees their messages. Undo it from the Silenced list under Filters.
-- **Preview** (the video button, top right): plays your stream the way viewers see it, a few seconds behind. It's
-  muted until you turn the sound on.
 
 tiklive doesn't log in to TikTok, so it can't delete comments or block people. Do that in TikTok LIVE Studio or the
 TikTok app, or ask a moderator.

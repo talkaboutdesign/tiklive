@@ -275,7 +275,6 @@ interface SessionStatus {
   liveSince?: number; // unix ms when the current connection started
   streamStartedAt?: number; // unix ms when TikTok says the stream started. Doesn't reset on reconnect
   coverUrl?: string; // stream cover image URL
-  hlsUrl?: string; // HLS playlist for watching the stream. Signed by TikTok, valid for the current stream only
   error?: string; // set in the "error" state
   stats: SessionStats;
 }
@@ -394,12 +393,14 @@ with `PUT /api/rules`, sending the `revision` you last read. A save based on an 
   Clients must ignore unknown fields and event types. The browser client already does.
 - Actions (the `action` message, the `actions` subscribe option, `actions=1`, and the `/api/rules`,
   `/api/media`, `/api/media/import`, `/api/sounds/search` and `/media/:file` routes) was an additive change, so `PROTOCOL_VERSION` stays at 1.
-  So were `PATCH /api/media/:id`, the follow fields on `LiveUser`, `SessionStatus.hlsUrl`, the `goal`, `treasureChest`
+  So were `PATCH /api/media/:id`, the follow fields on `LiveUser`, the `goal`, `treasureChest`
   and `poll` events and
   `LiveUser.gifterLevel`, and the
   rule additions: the `join` trigger, the `friends` audience, `minFollowers` and `oncePerStream`, and the `{followers}` placeholder.
   The `webhook` step is another additive rule change, so `PROTOCOL_VERSION` stays at 1. Older players skip the
   step kind they don't know.
+- `SessionStatus.hlsUrl` was removed with the dashboard's video preview. It was always optional, so clients
+  already handled it being missing, and `PROTOCOL_VERSION` stays at 1.
 - The browser client (`packages/client`) checks `hello.protocolVersion` against its own
   constant and logs one warning on a mismatch. It doesn't refuse to connect.
 - When the version changes, update `PROTOCOL_VERSION`, this document, and the client together.

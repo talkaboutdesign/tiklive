@@ -17,7 +17,7 @@ export default defineConfig({
     include: ["packages/*/src/**/*.test.ts"],
   },
   lint: {
-    ignorePatterns: [".repos/**", "**/dist/**", "**/release/**", "examples/overlays/vendor/**"],
+    ignorePatterns: [".repos/**", "**/dist/**", "**/release/**"],
     options: {
       reportUnusedDisableDirectives: "error",
     },

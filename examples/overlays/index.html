@@ -176,14 +176,6 @@
         height: 32px;
         padding: 0;
       }
-      /* Header panel toggles: muted when closed, highlighted when open. */
-      .icon-btn[aria-pressed="false"] {
-        color: var(--muted);
-      }
-      .icon-btn[aria-pressed="true"] {
-        background: var(--hover);
-        color: var(--text);
-      }
 
       /* Room bar: who, status, and the room's numbers. Full width, with a hairline below. */
       .room {
@@ -266,7 +258,7 @@
         font-weight: 600;
       }
 
-      /* Body: chat on the left, preview and gifts on the right */
+      /* Body: chat on the left, goal and gifts on the right */
       .live-body {
         --side-width: 340px; /* set by the resize script, clamped to the window */
         display: flex;
@@ -287,8 +279,6 @@
         flex-direction: column;
         width: var(--side-width);
         min-height: 0;
-        /* The preview sizes its video from the column height (cqh) */
-        container-type: size;
         border-left: 1px solid var(--line);
       }
       /* Drag handle on the left edge. The 8px hit area straddles the border, and the 1px line
@@ -324,14 +314,13 @@
       .side-resizing .side-handle::after {
         background: color-mix(in srgb, var(--accent) 60%, transparent);
       }
-      /* While dragging: the pointer stays a resize cursor, selection is off, and the video and any
-         iframe ignore pointer events so the drag never stalls on them. */
+      /* While dragging: the pointer stays a resize cursor, selection is off, and any iframe
+         ignores pointer events so the drag never stalls on it. */
       .side-resizing,
       .side-resizing * {
         cursor: col-resize !important;
         user-select: none;
       }
-      .side-resizing video,
       .side-resizing iframe {
         pointer-events: none;
       }
@@ -642,63 +631,6 @@
         box-shadow: var(--shadow);
       }
 
-      /* ---------- Preview panel ---------- */
-      .preview {
-        display: flex;
-        flex: none;
-        flex-direction: column;
-        gap: 10px;
-        min-height: 0;
-        padding: 14px 20px 12px;
-        border-bottom: 1px solid var(--line);
-      }
-      .preview-head {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        min-height: 32px;
-      }
-      .preview-title {
-        flex: 1 1 auto;
-        font-weight: 600;
-      }
-      /* At most 55% of the column height, so the gifts lane stays visible below it */
-      .video-frame {
-        position: relative;
-        width: min(100%, calc(55cqh * 9 / 16));
-        aspect-ratio: 9 / 16;
-        margin: 0 auto;
-        overflow: hidden;
-        background: var(--field);
-        border: 1px solid var(--line);
-        border-radius: var(--radius-sm);
-      }
-      .video-frame video {
-        display: block;
-        width: 100%;
-        height: 100%;
-        object-fit: contain;
-        background: #000;
-      }
-      .preview-msg {
-        position: absolute;
-        inset: 0;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 10px;
-        padding: 20px;
-        background: var(--field);
-        color: var(--muted);
-        font-size: 13px;
-        text-align: center;
-      }
-      .preview-note {
-        color: var(--muted);
-        font-size: 12px;
-      }
-
       /* ---------- Goal card (top of the side panel, hidden until a goal arrives) ---------- */
       .goal {
         flex: none;
@@ -884,44 +816,19 @@
         font-size: 13px;
       }
 
-      /* Stacked layout: the preview and gifts go above the chat, and scroll together */
+      /* Stacked layout: the goal and gifts go above the chat, and scroll together */
       @media (max-width: 820px) {
         .live-body {
           flex-direction: column;
         }
         .side {
           order: -1;
-          container-type: normal;
           flex: none;
           width: auto;
           max-height: 45vh;
           overflow-y: auto;
           border-left: 0;
           border-bottom: 1px solid var(--line);
-        }
-        /* Video on the left, title and note on the right, so the panel stays short */
-        .preview {
-          display: grid;
-          grid-template-columns: auto minmax(0, 1fr);
-          align-items: start;
-          gap: 8px 16px;
-          padding: 12px 20px;
-          border-bottom: 0;
-        }
-        .preview-head {
-          grid-column: 2;
-          grid-row: 1;
-        }
-        .video-frame {
-          grid-column: 1;
-          grid-row: 1 / span 2;
-          width: calc(45vh * 0.55 * 9 / 16);
-          margin: 0;
-        }
-        .preview-note {
-          grid-column: 2;
-          grid-row: 2;
-          align-self: end;
         }
         .gifts {
           flex: none;
@@ -1108,7 +1015,7 @@
               </div>
             </section>
 
-            <aside class="side" id="side-panel" aria-label="Preview and gifts">
+            <aside class="side" id="side-panel" aria-label="Goal and gifts">
               <div
                 class="side-handle"
                 id="side-handle"
@@ -1126,32 +1033,6 @@
                 <div id="goal-items"></div>
                 <ol class="goal-top" id="goal-top" aria-label="Top contributors"></ol>
               </section>
-              <section class="preview" id="preview" aria-label="Preview" hidden>
-                <div class="preview-head">
-                  <span class="preview-title">Preview</span>
-                  <span
-                    class="dot"
-                    id="live-dot"
-                    data-state="live"
-                    role="img"
-                    aria-label="Live"
-                    hidden
-                  ></span>
-                  <button class="btn btn-ghost icon-btn" id="mute" type="button"></button>
-                  <button
-                    class="btn btn-ghost icon-btn"
-                    id="close-preview"
-                    type="button"
-                    aria-label="Close preview"
-                  ></button>
-                </div>
-                <div class="video-frame">
-                  <video id="video" playsinline autoplay muted></video>
-                  <div class="preview-msg" id="preview-msg" hidden></div>
-                </div>
-                <p class="preview-note">A few seconds behind your live. Viewers see the same delay.</p>
-              </section>
-
               <section class="gifts" aria-labelledby="gifts-title">
                 <div class="gifts-head">
                   <h2 class="gifts-title" id="gifts-title">Gifts</h2>
@@ -1208,8 +1089,6 @@
       const FEED_TYPES = new Set(["chat", "gift", "subscribe", "follow"]);
       const KEYS = {
         filters: "tiklive.stream.filters",
-        preview: "tiklive.stream.preview",
-        previewMuted: "tiklive.stream.previewMuted",
         silenced: "tiklive.stream.silenced",
       };
       const compact = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 });
@@ -1321,9 +1200,6 @@
       let giftLog = []; // finished gifts, newest first
       let goal; // the latest goal event this session, if any
       let topViewers = []; // from the most recent viewers event
-      let previewOpen = readJson(KEYS.preview, false);
-      let previewMuted = readJson(KEYS.previewMuted, true);
-      let session = null; // the preview's HLS session: { url, hls, failed, ready }
 
       function normalizeFilters(raw) {
         const f = raw && typeof raw === "object" ? raw : {};
@@ -1400,18 +1276,6 @@
 
       // ---- Header actions ----
 
-      const previewToggle = el(
-        "button",
-        {
-          type: "button",
-          class: "btn btn-ghost icon-btn",
-          "aria-label": "Preview",
-          title: "Preview",
-          "aria-pressed": String(previewOpen),
-        },
-        icon("video", 18),
-      );
-
       // ---- Test events menu (header) ----
 
       const trigger = el(
@@ -1444,7 +1308,7 @@
       mountShell({
         page: "dashboard",
         crumbs: ["Dashboard"],
-        actions: [menuWrap, previewToggle],
+        actions: [menuWrap],
       });
 
       function openMenu(focusFirst) {
@@ -1530,7 +1394,6 @@
       function enterDashboard(name) {
         if (name !== activeName) connect(name);
         showView("dashboard");
-        syncPreview();
       }
 
       function submitOnboarding(e) {
@@ -1601,16 +1464,6 @@
 
       const feed = $("feed");
       const newPill = $("new-pill");
-      function setPreview(open) {
-        previewOpen = open;
-        $("preview").hidden = !open;
-        previewToggle.setAttribute("aria-pressed", String(open));
-        writeJson(KEYS.preview, open);
-        syncPreview();
-      }
-
-      previewToggle.addEventListener("click", () => setPreview(!previewOpen));
-
       const filtersWrap = $("filters-wrap");
       const filtersBtn = $("filters-btn");
       const filtersPop = $("filters-pop");
@@ -2113,140 +1966,6 @@
         updateCounts();
       }
 
-      // ---- Preview ----
-
-      const video = $("video");
-      const liveDot = $("live-dot");
-      const previewMsg = $("preview-msg");
-      const muteBtn = $("mute");
-      $("close-preview").append(icon("close", 16));
-      $("close-preview").addEventListener("click", () => setPreview(false));
-
-      function renderMute() {
-        const label = previewMuted ? "Unmute preview" : "Mute preview";
-        muteBtn.replaceChildren(icon(previewMuted ? "muted" : "volume", 16));
-        muteBtn.setAttribute("aria-label", label);
-        muteBtn.title = label;
-        video.muted = previewMuted;
-      }
-      muteBtn.addEventListener("click", () => {
-        previewMuted = !previewMuted;
-        writeJson(KEYS.previewMuted, previewMuted);
-        renderMute();
-      });
-
-      // The HLS URL to play right now, or "" when there's nothing to show.
-      function wantedUrl() {
-        if (!previewOpen || activeName === "" || activeName === "demo") return "";
-        if (lastStatus?.username !== activeName || lastStatus.state !== "live") return "";
-        return typeof lastStatus.hlsUrl === "string" && lastStatus.hlsUrl ? safeUrl(lastStatus.hlsUrl) : "";
-      }
-
-      function stopPreview() {
-        const old = session;
-        if (!old) return;
-        session = null;
-        old.hls?.destroy();
-        video.removeAttribute("src");
-        video.load();
-      }
-
-      function failPreview(current) {
-        if (session !== current) return;
-        current.failed = true;
-        current.hls?.destroy();
-        current.hls = null;
-        video.removeAttribute("src");
-        video.load();
-        renderPreview();
-      }
-
-      // Lazy-loads hls.js the first time a preview starts, so the dashboard never pays for it.
-      async function startPreview(url) {
-        const current = { url, hls: null, failed: false, ready: false };
-        session = current;
-        let Hls;
-        try {
-          ({ default: Hls } = await import("/vendor/hls.light.min.mjs"));
-        } catch {
-          failPreview(current);
-          return;
-        }
-        if (session !== current) return;
-        if (Hls.isSupported()) {
-          const hls = new Hls({ lowLatencyMode: true, liveSyncDurationCount: 2 });
-          current.hls = hls;
-          let fatal = 0;
-          hls.on(Hls.Events.ERROR, (_event, data) => {
-            if (session !== current || !data.fatal) return;
-            fatal += 1;
-            // One recovery attempt per failure. A second fatal error before playback resumes gives up.
-            if (fatal === 1 && data.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad();
-            else if (fatal === 1 && data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
-            else failPreview(current);
-          });
-          // Playback is healthy again, so a later failure gets its own recovery attempt.
-          hls.on(Hls.Events.FRAG_BUFFERED, () => {
-            fatal = 0;
-          });
-          hls.loadSource(url);
-          hls.attachMedia(video);
-        } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
-          video.src = url;
-        } else {
-          failPreview(current);
-        }
-      }
-
-      // Starts, stops or reloads the preview to match the panel and the status.
-      function syncPreview() {
-        const url = wantedUrl();
-        if ((session?.url ?? "") !== url) {
-          stopPreview();
-          if (url) startPreview(url);
-        }
-        renderPreview();
-      }
-
-      function retryPreview() {
-        const url = wantedUrl();
-        stopPreview();
-        if (url) startPreview(url);
-        renderPreview();
-      }
-
-      function renderPreview() {
-        const url = wantedUrl();
-        let text = null;
-        let retry = false;
-        if (activeName === "demo") text = "No video in demo mode.";
-        else if (!url) text = "The preview shows up here while you're live.";
-        else if (session?.failed) {
-          text = "Preview unavailable";
-          retry = true;
-        } else if (!session?.ready) text = "Loading preview…";
-
-        const children = [];
-        if (text) children.push(el("span", {}, text));
-        if (retry) {
-          const button = el("button", { type: "button", class: "btn btn-small" }, icon("retry", 14), "Retry");
-          button.addEventListener("click", retryPreview);
-          children.push(button);
-        }
-        previewMsg.replaceChildren(...children);
-        previewMsg.hidden = text === null;
-        liveDot.hidden = lastStatus?.state !== "live";
-      }
-
-      video.addEventListener("loadeddata", () => {
-        if (session && !session.failed) session.ready = true;
-        renderPreview();
-      });
-      // Native HLS (Safari) reports failures on the element itself.
-      video.addEventListener("error", () => {
-        if (session && !session.failed && !session.hls) failPreview(session);
-      });
-
       // ---- Room bar ----
 
       function liveForText(since) {
@@ -2304,7 +2023,6 @@
         renderStatusLine(s);
         for (const [key, node] of statValues) node.textContent = statText(num(stats[key]));
         $("gifts-total").textContent = coins(num(stats.diamonds));
-        syncPreview();
       });
 
       // "Live for" counts up, so refresh it every 30 s.
@@ -2430,11 +2148,9 @@
       applySide();
       $("gifts-icon").append(icon("gift", 14));
       syncFilterControls();
-      renderMute();
       renderSilenced();
       renderGifts();
       renderTop();
-      setPreview(previewOpen);
 
       onUsernameChange((name) => {
         if (name) enterDashboard(name);

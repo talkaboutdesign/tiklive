@@ -1038,10 +1038,8 @@ describe("static files and client bundle", () => {
       expect(res.headers.get("x-content-type-options")).toBe("nosniff");
       const csp = res.headers.get("content-security-policy") ?? "";
       expect(csp).toContain("default-src 'self'");
-      // The dashboard's video preview loads HLS from TikTok's CDN, and nothing else remote.
-      const connect = csp.split("; ").find((d) => d.startsWith("connect-src "));
-      expect(connect).toContain("https://*.tiktokcdn-us.com");
-      expect(connect?.split(" ")).not.toContain("https:");
+      // Pages only talk to tiklive itself.
+      expect(csp).toContain("connect-src 'self' ws: wss:;");
       expect(await res.text()).toBe("<h1>overlay</h1>");
     });
   });
