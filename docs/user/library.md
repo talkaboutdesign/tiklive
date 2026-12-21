@@ -47,7 +47,7 @@ match one with `Effect.catchTag`. A stream that fails with `UserOffline` on its 
 streamer isn't live.
 
 Reconnects, backoff, de-duplication and the room lookup are handled for you. A socket that receives nothing
-for `idleTimeout` (default 60 seconds) counts as dropped and reconnects. Interrupting the stream closes
+for `idleTimeout` (default 30 seconds) counts as dropped and reconnects. Interrupting the stream closes
 the socket.
 
 Other exports:

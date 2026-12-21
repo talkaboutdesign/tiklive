@@ -72,7 +72,10 @@ export interface ConnectOptions {
   readonly reconnect?: false | { readonly maxAttempts?: number; readonly maxDelay?: Duration.Input };
   /** Default 10 seconds. */
   readonly heartbeatInterval?: Duration.Input;
-  /** Treat the socket as dropped when nothing arrives for this long. Default 60 seconds. */
+  /**
+   * Treat the socket as dropped when nothing arrives for this long. TikTok answers every
+   * heartbeat, so a healthy socket is never silent for long. Default 30 seconds.
+   */
   readonly idleTimeout?: Duration.Input;
   /** Timeout for the room lookup, each cookie request and each socket open. Default 15 seconds. */
   readonly connectTimeout?: Duration.Input;
@@ -143,7 +146,7 @@ const run = (
     const web = yield* TikTokWeb;
     const hosts = options.wsHosts ?? DEFAULT_WS_HOSTS;
     const heartbeatInterval = Duration.fromInputUnsafe(options.heartbeatInterval ?? "10 seconds");
-    const idleTimeout = Duration.fromInputUnsafe(options.idleTimeout ?? "60 seconds");
+    const idleTimeout = Duration.fromInputUnsafe(options.idleTimeout ?? "30 seconds");
     const connectTimeout = Duration.fromInputUnsafe(options.connectTimeout ?? "15 seconds");
     const reconnect = options.reconnect === false ? undefined : (options.reconnect ?? {});
     const maxAttempts = reconnect?.maxAttempts ?? 10;
@@ -176,8 +179,9 @@ const run = (
           failures = 0;
           yield* emit({ _tag: "Connected", roomId, room, wsHost: host });
 
+          let heartbeatSeq = 0;
           yield* Effect.sleep(heartbeatInterval).pipe(
-            Effect.andThen(writer.write(encodeHeartbeat(roomId))),
+            Effect.andThen(Effect.suspend(() => writer.write(encodeHeartbeat(roomId, ++heartbeatSeq)))),
             Effect.forever,
             Effect.ignore,
             Effect.forkScoped,
@@ -203,8 +207,8 @@ const run = (
               if (decoded._tag === "None") continue;
               const { frame, result } = decoded.value;
               if (!result) continue;
-              if (frame.logId && frame.logId !== "0") {
-                yield* writer.write(encodeAck(frame.logId)).pipe(Effect.ignore);
+              if (result.needAck && frame.logId && frame.logId !== "0") {
+                yield* writer.write(encodeAck(frame.logId, result.internalExt || "-")).pipe(Effect.ignore);
               }
               for (const message of result.messages) {
                 if (options.includeRaw) yield* emit({ _tag: "Raw", message });

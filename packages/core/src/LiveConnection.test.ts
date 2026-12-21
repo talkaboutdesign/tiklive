@@ -9,8 +9,8 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import * as LiveConnection from "./LiveConnection.ts";
 import type { ConnectionEvent, ConnectOptions } from "./LiveConnection.ts";
-import { decodePushFrame } from "./proto/frames.ts";
-import { decode } from "./proto/wire.ts";
+import { decodePushFrame, encodePushFrame } from "./proto/frames.ts";
+import { decode, ProtoWriter } from "./proto/wire.ts";
 import {
   chatFrame,
   fakeTikTokWebLayer,
@@ -77,7 +77,10 @@ describe("LiveConnection.connect", () => {
 
       const enter = decodePushFrame(ws.sent[0]!);
       expect(enter.payloadType).toBe("im_enter_room");
-      expect(decode(enter.payload).id(1)).toBe(ROOM_ID);
+      const join = decode(enter.payload);
+      expect(join.id(1)).toBe(ROOM_ID);
+      expect(join.str(5)).toBe("audience");
+      expect(BigInt(join.id(8))).toBeGreaterThan(0n);
 
       yield* Fiber.interrupt(fiber);
     }),
@@ -122,8 +125,55 @@ describe("LiveConnection.connect", () => {
         user: { uniqueId: "viewer", nickname: "Viewer" },
       });
 
-      const acks = socket.sentOfType("ack").map((frame) => decodePushFrame(frame).logId);
-      expect(acks).toEqual(["9001", "9002", "9003"]);
+      const acks = socket.sentOfType("ack").map((frame) => decodePushFrame(frame));
+      expect(acks.map((ack) => ack.logId)).toEqual(["9001", "9002", "9003"]);
+      // The ack echoes the batch's internal_ext.
+      expect(acks.map((ack) => new TextDecoder().decode(ack.payload))).toEqual([
+        "ext-9001",
+        "ext-9002",
+        "ext-9003",
+      ]);
+
+      yield* Fiber.interrupt(fiber);
+    }),
+  );
+
+  it.effect("does not ack batches that don't ask for it", () =>
+    Effect.gen(function* () {
+      const { fiber, events, sockets } = yield* start({ roomId: ROOM_ID, heartbeatInterval: "1 hour" });
+      yield* waitFor(() => sockets.length > 0 && sockets[0]!.sent.length > 0, { label: "enter frame" });
+      const socket = sockets[0]!;
+
+      const chat = new ProtoWriter()
+        .message(1, new ProtoWriter().varint(2, "5").varint(4, 1791744000000))
+        .message(2, new ProtoWriter().varint(1, "42").string(3, "Viewer").string(38, "viewer"))
+        .string(3, "no ack please")
+        .finish();
+      const batch = new ProtoWriter()
+        .message(1, new ProtoWriter().string(1, "WebcastChatMessage").bytes(2, chat).varint(3, "5"))
+        .finish();
+      socket.receive(encodePushFrame({ logId: "777", payloadType: "msg", payload: batch }));
+      yield* waitFor(() => chatComments(events).length === 1, { label: "chat event" });
+
+      expect(chatComments(events)).toEqual(["no ack please"]);
+      expect(socket.sentOfType("ack")).toEqual([]);
+
+      yield* Fiber.interrupt(fiber);
+    }),
+  );
+
+  it.effect("treats a socket silent for 30 seconds as dropped by default", () =>
+    Effect.gen(function* () {
+      const { fiber, events } = yield* start({ roomId: ROOM_ID, heartbeatInterval: "1 hour" });
+      yield* waitFor(() => events.length > 0, { label: "Connected" });
+
+      yield* TestClock.adjust("29 seconds");
+      expect(eventsOfTag(events, "Disconnected")).toEqual([]);
+      yield* TestClock.adjust("2 seconds");
+      yield* waitFor(() => eventsOfTag(events, "Disconnected").length > 0, { label: "idle disconnect" });
+      expect(eventsOfTag(events, "Disconnected")[0]).toMatchObject({
+        detail: "no data from TikTok for 30 seconds",
+      });
 
       yield* Fiber.interrupt(fiber);
     }),
@@ -158,8 +208,13 @@ describe("LiveConnection.connect", () => {
       yield* TestClock.adjust("10 seconds");
       yield* waitFor(() => ws.sentOfType("hb").length > 0, { label: "heartbeat" });
 
-      const hb = decodePushFrame(ws.sentOfType("hb")[0]!);
-      expect(decode(hb.payload).id(1)).toBe(ROOM_ID);
+      yield* TestClock.adjust("10 seconds");
+      yield* waitFor(() => ws.sentOfType("hb").length > 1, { label: "second heartbeat" });
+
+      const beats = ws.sentOfType("hb").map((frame) => decode(decodePushFrame(frame).payload));
+      expect(beats.map((hb) => hb.id(1))).toEqual([ROOM_ID, ROOM_ID]);
+      // Each heartbeat carries the next sequence number.
+      expect(beats.map((hb) => hb.id(2))).toEqual(["1", "2"]);
 
       yield* Fiber.interrupt(fiber);
     }),

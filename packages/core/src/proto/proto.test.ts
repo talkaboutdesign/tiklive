@@ -6,8 +6,10 @@ import {
   decodePushFrame,
   decodeSocketFrame,
   encodeAck,
+  encodeEnterRoom,
   encodeHeartbeat,
   encodePushFrame,
+  randomEnterId,
 } from "./frames.ts";
 import { decodeLiveEvent } from "./messages.ts";
 
@@ -77,13 +79,28 @@ describe("frames", () => {
   });
 
   it("encodes heartbeat and ack frames", () => {
-    const hb = decodePushFrame(encodeHeartbeat("999"));
+    const hb = decodePushFrame(encodeHeartbeat("999", 3));
     expect(hb.payloadType).toBe("hb");
     expect(decode(hb.payload).id(1)).toBe("999");
+    expect(decode(hb.payload).id(2)).toBe("3");
+
+    const enter = decode(decodePushFrame(encodeEnterRoom("999", undefined, "12345")).payload);
+    expect(enter.id(1)).toBe("999");
+    expect(enter.id(4)).toBe("12");
+    expect(enter.id(8)).toBe("12345");
 
     const ack = decodePushFrame(encodeAck("55"));
     expect(ack).toMatchObject({ logId: "55", payloadType: "ack" });
     expect(new TextDecoder().decode(ack.payload)).toBe("-");
+  });
+
+  it("picks random positive enter ids", () => {
+    const ids = Array.from({ length: 50 }, () => BigInt(randomEnterId()));
+    for (const id of ids) {
+      expect(id).toBeGreaterThan(0n);
+      expect(id).toBeLessThanOrEqual(2n ** 63n - 1n);
+    }
+    expect(new Set(ids).size).toBe(ids.length);
   });
 
   it("decodes gzipped event batches from socket frames", async () => {
