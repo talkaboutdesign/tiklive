@@ -22,6 +22,7 @@ import {
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { IPC } from "./ipc.ts";
+import * as Policy from "./policy.ts";
 import { makeQuitHandler } from "./shutdown.ts";
 import * as DesktopSettings from "./settings.ts";
 import { defaultChannel, isUpdateChannel } from "./updates/channel.ts";
@@ -75,7 +76,7 @@ const runUpdates = <A, E>(f: (updates: DesktopUpdates.DesktopUpdates["Service"])
 
 let mainWindow: BrowserWindow | undefined;
 
-const isServerUrl = (url: string) => url.startsWith(serverUrl);
+const isServerUrl = (url: string) => Policy.isServerUrl(serverUrl, url);
 
 // The Actions player in app mode: plays sounds and speech, with no visible UI. See
 // examples/overlays/overlays/actions.html. `visuals=0&obs=0` leaves pictures and scene switches to OBS.
@@ -85,7 +86,7 @@ const PLAYER_RESTART_LIMIT = 5;
 const PLAYER_RESTART_WINDOW_MS = 10 * 60_000;
 let playerWindow: BrowserWindow | undefined;
 let quitting = false;
-const playerRestarts: Array<number> = [];
+const playerRestarts = new Policy.RestartLimiter(PLAYER_RESTART_LIMIT, PLAYER_RESTART_WINDOW_MS);
 
 // macOS: the native title bar is hidden and the traffic lights sit in the sidebar's top area (see examples/overlays/app/app.css).
 const macTitleBar: Electron.BrowserWindowConstructorOptions =
@@ -133,7 +134,7 @@ const createChildWindow = (options: Electron.BrowserWindowConstructorOptions) =>
   }).webContents;
 
 const openExternally = (url: string) => {
-  if (/^https?:\/\//.test(url)) void shell.openExternal(url);
+  if (Policy.canOpenExternally(url)) void shell.openExternal(url);
 };
 
 // Hidden window that plays the Actions player's sounds and speech. Electron allows audio without a
@@ -168,15 +169,10 @@ const createPlayerWindow = () => {
 };
 
 const restartPlayer = () => {
-  const now = Date.now();
-  while (playerRestarts.length && now - (playerRestarts[0] ?? 0) > PLAYER_RESTART_WINDOW_MS) {
-    playerRestarts.shift();
-  }
-  if (playerRestarts.length >= PLAYER_RESTART_LIMIT) {
+  if (!playerRestarts.tryRestart(Date.now())) {
     console.error("tiklive: the sound player stopped too often, so it won't restart until the app restarts");
     return;
   }
-  playerRestarts.push(now);
   setTimeout(() => {
     if (!quitting && !playerWindow) createPlayerWindow();
   }, PLAYER_RESTART_DELAY_MS);
@@ -185,14 +181,7 @@ const restartPlayer = () => {
 const checkForUpdatesFromMenu = async () => {
   await runUpdates((updates) => updates.check);
   const state = await runUpdates((updates) => updates.state);
-  const message =
-    state.status === "disabled"
-      ? (state.message ?? "Updates are off.")
-      : state.status === "up-to-date"
-        ? `tiklive ${state.currentVersion} is the latest version.`
-        : state.status === "error"
-          ? `Couldn't check for updates: ${state.message ?? "unknown error"}`
-          : undefined;
+  const message = Policy.updateCheckMessage(state);
   if (message) await dialog.showMessageBox({ type: "info", message, buttons: ["OK"] });
 };
 
@@ -233,21 +222,22 @@ const buildMenu = () => {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 };
 
-// Electron grants every permission when no handler is set. Allow only what the local pages use:
-// the microphone (recording sounds in the Media page) and copying overlay URLs.
-const ALLOWED_PERMISSIONS = new Set(["media", "clipboard-sanitized-write"]);
-
+// Electron grants every permission when no handler is set. Allow only what the local pages use
+// (see Policy.permissionAllowed).
 const allowPermissions = () => {
-  const allowed = (permission: string, url: string) =>
-    ALLOWED_PERMISSIONS.has(permission) && URL.canParse(url) && isServerUrl(`${new URL(url).origin}/`);
   session.defaultSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
-    // Audio only: nothing here records the screen or the camera.
     const mediaTypes = "mediaTypes" in details ? (details.mediaTypes ?? []) : [];
-    const audioOnly = mediaTypes.every((type) => type === "audio");
-    callback(allowed(permission, details.requestingUrl || webContents.getURL()) && audioOnly);
+    callback(
+      Policy.permissionAllowed(
+        serverUrl,
+        permission,
+        details.requestingUrl || webContents.getURL(),
+        mediaTypes,
+      ),
+    );
   });
   session.defaultSession.setPermissionCheckHandler((_webContents, permission, origin) =>
-    allowed(permission, origin),
+    Policy.permissionAllowed(serverUrl, permission, origin),
   );
 };
 

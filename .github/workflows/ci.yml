@@ -75,3 +75,6 @@ jobs:
           bun-version: ${{ steps.bun.outputs.version }}
       - run: bun install --frozen-lockfile
       - run: bun run build
+      # The desktop app bundles the server into dist-electron; a broken import or a new
+      # dependency that can't be bundled shows up here, before a desktop release.
+      - run: bun run --filter @tiklive/desktop build
