@@ -582,3 +582,159 @@ describe("gifter level", () => {
     expect(fanOnly && "user" in fanOnly && "gifterLevel" in fanOnly.user).toBe(false);
   });
 });
+
+describe("treasure chest decoding", () => {
+  const chestPayload = (display: number, info = true) =>
+    new ProtoWriter()
+      .message(1, common("600", 1791744005000))
+      .bytes(
+        2,
+        info
+          ? new ProtoWriter()
+              .string(1, "chest-1")
+              .string(4, "Big Spender")
+              .varint(5, 500)
+              .varint(6, 20)
+              .varint(7, 1791744065)
+              .string(8, "6822775526810371077")
+              .message(9, new ProtoWriter().string(1, "https://img/spender.webp"))
+              .finish()
+          : undefined,
+      )
+      .varint(3, display)
+      .finish();
+
+  it("decodes a new chest with its sender, coins and opening time", () => {
+    expect(
+      decodeLiveEvent({
+        method: "WebcastEnvelopeMessage",
+        payload: chestPayload(1),
+        msgId: "",
+        isHistory: false,
+      }),
+    ).toEqual({
+      type: "treasureChest",
+      msgId: "600",
+      timestamp: 1791744005000,
+      chestId: "chest-1",
+      status: "new",
+      sender: {
+        userId: "6822775526810371077",
+        nickname: "Big Spender",
+        profilePictureUrl: "https://img/spender.webp",
+      },
+      diamondCount: 500,
+      peopleCount: 20,
+      opensAt: 1791744065000,
+    });
+  });
+
+  it("maps the display state and drops messages without a chest", () => {
+    const status = (display: number) =>
+      decodeLiveEvent({
+        method: "WebcastEnvelopeMessage",
+        payload: chestPayload(display),
+        msgId: "",
+        isHistory: false,
+      });
+    expect(status(2)).toMatchObject({ status: "hidden" });
+    expect(status(3)).toMatchObject({ status: "notice" });
+    expect(status(9)).toMatchObject({ status: "unknown" });
+    expect(
+      decodeLiveEvent({
+        method: "WebcastEnvelopeMessage",
+        payload: chestPayload(1, false),
+        msgId: "",
+        isHistory: false,
+      }),
+    ).toBeUndefined();
+  });
+});
+
+describe("poll decoding", () => {
+  const option = (index: number, text: string, votes: number) =>
+    new ProtoWriter().varint(1, votes).string(2, text).varint(3, index);
+
+  it("decodes a started poll with its title, options and end time", () => {
+    const payload = new ProtoWriter()
+      .message(1, common("700", 1791744006000))
+      .varint(3, "7695831808499764000")
+      .message(
+        4,
+        new ProtoWriter()
+          .varint(1, 1791744006)
+          .varint(2, 1791744066)
+          .message(3, option(1, "Dogs", 0))
+          .message(3, option(0, "Cats", 0))
+          .string(4, "Cats or dogs?"),
+      )
+      .finish();
+    expect(decodeLiveEvent({ method: "WebcastPollMessage", payload, msgId: "", isHistory: false })).toEqual({
+      type: "poll",
+      msgId: "700",
+      timestamp: 1791744006000,
+      pollId: "7695831808499764000",
+      status: "started",
+      title: "Cats or dogs?",
+      options: [
+        { index: 0, text: "Cats", votes: 0 },
+        { index: 1, text: "Dogs", votes: 0 },
+      ],
+      endsAt: 1791744066000,
+    });
+  });
+
+  it("decodes vote updates, taking the title from the basic info", () => {
+    const payload = new ProtoWriter()
+      .message(1, common("701", 1791744007000))
+      .varint(3, "42")
+      .message(6, new ProtoWriter().message(2, option(0, "Cats", 12)).message(2, option(1, "Dogs", 9)))
+      .message(8, new ProtoWriter().string(3, "Cats or dogs?"))
+      .finish();
+    expect(
+      decodeLiveEvent({ method: "WebcastPollMessage", payload, msgId: "", isHistory: false }),
+    ).toMatchObject({
+      status: "updated",
+      title: "Cats or dogs?",
+      options: [
+        { index: 0, text: "Cats", votes: 12 },
+        { index: 1, text: "Dogs", votes: 9 },
+      ],
+    });
+  });
+
+  it("decodes the end of a poll with the reason", () => {
+    const ended = (endType: number) =>
+      decodeLiveEvent({
+        method: "WebcastPollMessage",
+        payload: new ProtoWriter()
+          .message(1, common("702", 1791744008000))
+          .varint(3, "42")
+          .message(5, new ProtoWriter().varint(1, endType).message(2, option(0, "Cats", 20)))
+          .finish(),
+        msgId: "",
+        isHistory: false,
+      });
+    expect(ended(0)).toMatchObject({
+      status: "ended",
+      endReason: "time",
+      options: [{ index: 0, text: "Cats", votes: 20 }],
+    });
+    expect(ended(1)).toMatchObject({ endReason: "host" });
+    expect(ended(3)).toMatchObject({ endReason: "admin" });
+    expect(ended(7)).toMatchObject({ endReason: "other" });
+  });
+
+  it("drops poll messages without an id or content", () => {
+    const noContent = new ProtoWriter().message(1, common("703", 1)).varint(3, "42").finish();
+    const noId = new ProtoWriter()
+      .message(1, common("704", 1))
+      .message(6, new ProtoWriter().message(2, option(0, "Cats", 1)))
+      .finish();
+    for (const payload of [noContent, noId]) {
+      expect(
+        decodeLiveEvent({ method: "WebcastPollMessage", payload, msgId: "", isHistory: false }),
+      ).toBeUndefined();
+    }
+  });
+});

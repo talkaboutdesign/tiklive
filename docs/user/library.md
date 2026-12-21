@@ -185,6 +185,10 @@ Each event has `type`, `timestamp` (unix ms), and usually `msgId`. Users look li
 | `viewers`                   | `viewerCount`, `topViewers[]`                                                                                                     |
 | `streamEnd`                 | `reason`: `ended` \| `suspended`                                                                                                  |
 | `goal`                      | `goalId`, `description`, `goals[]` (`kind`, `progress`, `target`, gift fields), `contributors[]` (`user`, `count`), `endsAt?`     |
+| `battle`                    | `battleId`, `status`, `action`, `startedAt?`, `durationSeconds`, `hosts[]` (`user`, `score?`, `result?`)                          |
+| `battleScore`               | `battleId`, `reason`, `teams[]` (`hostUserId`, `score`, `topGifters[]`)                                                           |
+| `treasureChest`             | `chestId`, `status`, `sender`, `diamondCount`, `peopleCount`, `opensAt?`                                                          |
+| `poll`                      | `pollId`, `status`: `started` \| `updated` \| `ended`, `title`, `options[]` (`index`, `text`, `votes`), `endsAt?`, `endReason?`   |
 
 **Gift streaks:** streakable gifts (Rose and so on) fire repeatedly while a viewer holds the combo, with
 `streaking: true` and a rising `repeatCount`. The final event has `streaking: false`. Alerts and coin totals

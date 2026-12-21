@@ -35,7 +35,9 @@ describe("contracts", () => {
     expect(LIVE_EVENT_TYPES).toContain("streamEnd");
     expect(LIVE_EVENT_TYPES).toContain("chatDelete");
     expect(LIVE_EVENT_TYPES).toContain("goal");
-    expect(LIVE_EVENT_TYPES).toHaveLength(15);
+    expect(LIVE_EVENT_TYPES).toContain("treasureChest");
+    expect(LIVE_EVENT_TYPES).toContain("poll");
+    expect(LIVE_EVENT_TYPES).toHaveLength(17);
   });
 
   it("accepts goal events and the optional gifter level", () => {
@@ -95,6 +97,37 @@ describe("contracts", () => {
     ).toThrow();
   });
 
+  it("accepts treasure chest and poll events", () => {
+    const decode = Schema.decodeUnknownSync(LiveEvent);
+    const chest = {
+      type: "treasureChest",
+      timestamp: 1,
+      chestId: "chest-1",
+      status: "new",
+      sender: { userId: "2", nickname: "Pal", profilePictureUrl: "" },
+      diamondCount: 500,
+      peopleCount: 20,
+      opensAt: 1791744065000,
+    };
+    expect(decode(chest)).toEqual(chest);
+    expect(() => decode({ ...chest, status: "opened" })).toThrow();
+
+    const poll = {
+      type: "poll",
+      timestamp: 1,
+      pollId: "42",
+      status: "ended",
+      title: "Cats or dogs?",
+      options: [
+        { index: 0, text: "Cats", votes: 12 },
+        { index: 1, text: "Dogs", votes: 9 },
+      ],
+      endReason: "host",
+    };
+    expect(decode(poll)).toEqual(poll);
+    expect(() => decode({ ...poll, endReason: "bored" })).toThrow();
+  });
+
   it("matches on event type", () => {
     const describeEvent = LiveEvent.match({
       chat: (e) => e.comment,
@@ -112,6 +145,8 @@ describe("contracts", () => {
       battle: () => "battle",
       battleScore: () => "battleScore",
       goal: (e) => e.description,
+      treasureChest: (e) => `${e.diamondCount} coin chest`,
+      poll: (e) => e.title,
     });
     expect(describeEvent({ type: "follow", timestamp: 1, user })).toBe("Viewer followed");
   });

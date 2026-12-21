@@ -266,6 +266,52 @@ export const GoalEvent = Schema.Struct({
 });
 export type GoalEvent = typeof GoalEvent.Type;
 
+/**
+ * A treasure chest (TikTok's "envelope"): a viewer or TikTok drops coins that viewers can
+ * claim once it opens. Sent when a chest appears, and again when TikTok updates or hides it.
+ */
+export const TreasureChestEvent = Schema.Struct({
+  type: Schema.tag("treasureChest"),
+  ...base,
+  chestId: Schema.String,
+  /** `new` when the chest appears, `hidden` when it's gone, `notice` for TikTok's chat notice about it. */
+  status: Schema.Literals(["new", "hidden", "notice", "unknown"]),
+  /** Who dropped the chest. Empty fields for chests from TikTok itself. */
+  sender: GoalUser,
+  /** Coins in the chest. */
+  diamondCount: Count,
+  /** How many viewers can claim a share. */
+  peopleCount: Count,
+  /** Unix ms when viewers can open it. */
+  opensAt: Schema.optionalKey(Count),
+});
+export type TreasureChestEvent = typeof TreasureChestEvent.Type;
+
+export const PollOption = Schema.Struct({
+  /** Position in the poll, from 0. Stable across updates of one poll. */
+  index: Count,
+  text: Schema.String,
+  votes: Count,
+});
+export type PollOption = typeof PollOption.Type;
+
+/** A poll the host runs. Sent when it starts, as votes come in, and when it ends. */
+export const PollEvent = Schema.Struct({
+  type: Schema.tag("poll"),
+  ...base,
+  pollId: Schema.String,
+  status: Schema.Literals(["started", "updated", "ended"]),
+  /** The question. Sent with `started`; later updates may leave it empty. */
+  title: Schema.String,
+  /** Every option with its current vote count. */
+  options: Schema.Array(PollOption),
+  /** Unix ms when the poll is set to end. Sent with `started`. */
+  endsAt: Schema.optionalKey(Count),
+  /** Why the poll ended. Only with `ended`. */
+  endReason: Schema.optionalKey(Schema.Literals(["time", "host", "admin", "other"])),
+});
+export type PollEvent = typeof PollEvent.Type;
+
 /** Any event that originates from TikTok. Use `LiveEvent.match` / `LiveEvent.guards` to branch on `type`. */
 export const LiveEvent = Schema.Union([
   ChatEvent,
@@ -283,6 +329,8 @@ export const LiveEvent = Schema.Union([
   BattleEvent,
   BattleScoreEvent,
   GoalEvent,
+  TreasureChestEvent,
+  PollEvent,
 ]).pipe(Schema.toTaggedUnion("type"));
 export type LiveEvent = typeof LiveEvent.Type;
 
