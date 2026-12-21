@@ -15,5 +15,5 @@
 
 - [Contributing](../CONTRIBUTING.md): setup, checks, tests, protocol and event changes
 - [Architecture](./ARCHITECTURE.md): packages, data flow, design notes, known gaps
-- [Release runbook](./operations/release.md): changesets, releases, signing, the rename migration
+- [Release runbook](./operations/release.md): changesets, releases, the rename migration
 - [AGENTS.md](../AGENTS.md): repo map and conventions for coding agents

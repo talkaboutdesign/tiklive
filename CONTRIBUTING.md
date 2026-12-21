@@ -17,7 +17,8 @@ bun install
 bun run dev               # http://localhost:8080 with the example overlays
 ```
 
-Node 22+ can run the library and tests. CI runs the Node tests on Node 24.
+Node 22+ can run the library and tests. CI runs the tests on Bun and on Node 24, and installs the packed package
+on Node 22.
 
 ## Workflow
 
@@ -26,16 +27,17 @@ Node 22+ can run the library and tests. CI runs the Node tests on Node 24.
 3. Run the checks:
 
    ```sh
-   bun run check          # lint, format check and typecheck
+   bun run check          # format check, lint and typecheck
    bun run test           # Bun runtime
    bun run test:node      # Node runtime
+   bun run test:package   # packs tiklive, installs it with npm, runs it (after export or build changes)
    ```
 
    Run `bun run fmt` to fix formatting. Print width is 110.
 
 4. Update docs in the same PR when behavior changes: the [docs](docs/README.md), mainly
    [docs/user](docs/user/) for users, [docs/PROTOCOL.md](docs/PROTOCOL.md) and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-5. Open a pull request against `main`. CI runs typecheck, lint, both test suites, and the build.
+5. Open a pull request against `main`. CI runs the checks, the tests on both runtimes, and the package test.
 
 ### Tests
 
