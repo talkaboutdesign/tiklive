@@ -7,14 +7,12 @@ name: Release
 #   one by itself, like T3 Code). CI runs first. The
 #   changesets are versioned as a snapshot (0.6.0-nightly.20261012173210)
 #   without committing anything, `tiklive` is published under the npm
-#   `nightly` dist-tag, the desktop app is built, and the commit gets a GitHub
-#   prerelease with the installers and nightly*.yml update files.
+#   `nightly` dist-tag, and the commit gets a GitHub prerelease with the notes.
 # - Stable: Actions → Release → Run workflow, channel "stable". Promotes the
 #   latest nightly: on that nightly's commit it runs `changeset version`,
-#   merges the version commit into main, publishes `tiklive` to `latest`,
-#   builds the desktop app (release-desktop.yml) and creates the vX.Y.Z GitHub
-#   Release with the installers attached. Commits merged after that nightly
-#   wait for the next one.
+#   merges the version commit into main, publishes `tiklive` to `latest` and
+#   creates the vX.Y.Z GitHub Release. Commits merged after that nightly wait
+#   for the next one.
 #
 # Run it with channel "nightly" to build a nightly of main right away, for
 # example to retry a failed one.
@@ -109,13 +107,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Read Bun version from package.json
-        id: bun-version
-        run: echo "version=$(jq -r '.packageManager | split("@")[1]' package.json)" >> "$GITHUB_OUTPUT"
-
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: ${{ steps.bun-version.outputs.version }}
+          bun-version-file: package.json # the packageManager pin
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -179,13 +173,9 @@ jobs:
           ref: main
           fetch-depth: 0 # history and tags
 
-      - name: Read Bun version from package.json
-        id: bun-version
-        run: echo "version=$(jq -r '.packageManager | split("@")[1]' package.json)" >> "$GITHUB_OUTPUT"
-
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: ${{ steps.bun-version.outputs.version }}
+          bun-version-file: package.json # the packageManager pin
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -255,29 +245,11 @@ jobs:
           name: release-notes
           path: notes.md
 
-  # Both channels. A version's prerelease suffix makes electron-builder write
-  # nightly*.yml instead of latest*.yml, which is how the app tells them apart.
-  desktop:
-    name: Desktop
-    needs: [nightly, stable]
-    if: ${{ !failure() && !cancelled() && (needs.nightly.outputs.version != '' || needs.stable.outputs.version != '') }}
-    permissions:
-      contents: read # release-desktop.yml only builds and uploads artifacts
-    uses: ./.github/workflows/release-desktop.yml
-    with:
-      version: ${{ needs.nightly.outputs.version || needs.stable.outputs.version }}
-      ref: ${{ needs.nightly.outputs.version && needs.nightly.outputs.sha || needs.stable.outputs.sha }}
-    secrets: inherit
-
-  # Created only once every installer is built, like t3code: the desktop
-  # app's updater reads the latest release, so it must never see one without
-  # its latest*.yml files.
-  # Nightlies are prereleases, never marked latest: the stable channel reads
-  # the latest release, the nightly channel the newest nightly prerelease.
+  # Nightlies are prereleases, never marked latest.
   github-release:
     name: GitHub Release
-    needs: [nightly, stable, desktop]
-    if: ${{ !failure() && !cancelled() && needs.desktop.result == 'success' }}
+    needs: [nightly, stable]
+    if: ${{ !failure() && !cancelled() && (needs.nightly.outputs.version != '' || needs.stable.outputs.version != '') }}
     permissions:
       contents: write # pushes the vX.Y.Z tag and creates the GitHub Release
     runs-on: ubuntu-latest
@@ -292,12 +264,6 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          pattern: desktop-*
-          merge-multiple: true
-          path: release-assets
-
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
           name: release-notes
 
       - name: Create GitHub Release
@@ -306,7 +272,7 @@ jobs:
         run: |
           git tag "v$VERSION" && git push origin "v$VERSION"
           if [[ "$NIGHTLY" == "true" ]]; then
-            gh release create "v$VERSION" --prerelease --latest=false --title "v$VERSION" --notes-file notes.md release-assets/*
+            gh release create "v$VERSION" --prerelease --latest=false --title "v$VERSION" --notes-file notes.md
           else
-            gh release create "v$VERSION" --title "v$VERSION" --notes-file notes.md release-assets/*
+            gh release create "v$VERSION" --title "v$VERSION" --notes-file notes.md
           fi

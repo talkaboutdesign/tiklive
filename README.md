@@ -6,8 +6,7 @@ It ships a browser client, starter overlays (chat, alerts, goal bar), a dashboar
 can build overlays without being live. Actions turn events into sounds, GIFs, videos, text-to-speech and OBS
 scene switches, set up in the browser with no code.
 
-**[Download the desktop app for macOS and Windows](https://github.com/talkaboutdesign/tiklive/releases/latest)**,
-or run `npx tiklive`.
+Run it with `npx tiklive` (or `bunx tiklive`).
 
 ## Why
 
@@ -20,17 +19,6 @@ or run `npx tiklive`.
 tiklive uses TikTok's private web protocol, which is not an official API. See [Notes](#notes).
 
 ## Install
-
-### Desktop app
-
-Download the app from [GitHub Releases](https://github.com/talkaboutdesign/tiklive/releases). It runs the
-server on `127.0.0.1:8080`, shows the dashboard, and updates itself.
-
-- **macOS:** a DMG for Apple Silicon and a DMG for Intel.
-- **Windows:** an x64 installer. It isn't code-signed yet, so SmartScreen warns on first run. Click
-  **More info**, then **Run anyway**.
-
-See [docs/user/desktop.md](docs/user/desktop.md).
 
 ### Command line
 
@@ -53,7 +41,7 @@ npm install tiklive effect
 
 ## Quick start
 
-1. Start tiklive, with the desktop app or `npx tiklive`.
+1. Start tiklive with `npx tiklive`.
 2. Open http://127.0.0.1:8080/ and enter a TikTok username. tiklive connects when that streamer is live.
 3. In OBS, add a **Browser Source** and paste an overlay URL:
 
@@ -126,20 +114,18 @@ Start at [docs/README.md](docs/README.md).
 - [Actions](docs/user/actions.md): play sounds, GIFs and speech, or switch OBS scenes, when viewers interact
 - [Viewer points](docs/user/points.md): loyalty points for chat, gifts, likes and follows, with a leaderboard
 - [Library](docs/user/library.md): connector, client, contracts, testing fakes, events
-- [Desktop app](docs/user/desktop.md): install, updates, first launch
 - [Wire protocol](docs/PROTOCOL.md): WebSocket messages, REST endpoints, event types
 - [Architecture](docs/ARCHITECTURE.md): packages, data flow, design notes
-- [Release runbook](docs/operations/release.md): changesets, releases, signing (maintainers)
+- [Release runbook](docs/operations/release.md): changesets and releases (maintainers)
 - [Contributing](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md) (repo map and conventions)
 
 ## Building from source
 
-Requires [Bun](https://bun.sh) 1.4.3, pinned in `package.json`.
+Requires [Bun](https://bun.sh) 1.4.4, pinned in `package.json`.
 
 ```sh
 bun install
 bun run dev              # builds the client, serves the overlays at http://127.0.0.1:8080
-bun run desktop:dev      # runs the desktop app from the checkout
 ```
 
 `bun run dev` reloads the server when its source changes. `bun run start` runs it without watching.

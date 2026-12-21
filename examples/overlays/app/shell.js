@@ -34,7 +34,6 @@
  *   NAV                   The sidebar's nav items: { id, label, href, icon }.
  *   THEME_SNIPPET         The head script above, as a string.
  *   token                 The page's ?token= value, or "".
- *   isDesktop             True inside the desktop app (window.tikliveDesktop exists).
  *
  * DOM helpers
  *   el(tag, props, ...children)   Builds an element. Strings become text nodes, never HTML.
@@ -45,7 +44,7 @@
  *   profileUrl(uniqueId)          The TikTok profile page for a @handle, or "" when there's none.
  *   profileLink(uniqueId, props, ...children)
  *                                 An <a> (class profile-link) that opens the profile in a new tab, or
- *                                 a <span> when there's no handle. The desktop app opens it in the browser.
+ *                                 a <span> when there's no handle.
  *   pill(state)                   Status pill. state: live | waiting | connecting | error | idle.
  *   icon(name, size)              Inline SVG: dashboard | actions | overlays | settings | speaker |
  *                                 speakerOff | menu | external | video | filters | silence | volume | muted |
@@ -85,25 +84,15 @@
  *   getTheme()                    "system" | "light" | "dark" (default "system").
  *   setTheme(theme)               Saves and applies the theme at once. Throws on an unknown value.
  *
- * Desktop app only (these do nothing useful in a browser; the player runs in the desktop app)
- *   getAppAudio()                 { enabled, volume } (volume 0–1). Saved in localStorage.
- *   setAppAudio(patch)            Saves { enabled?, volume? } and notifies onAppAudio listeners.
- *   onAppAudio(cb)                Calls cb({ enabled, volume }) now and on change. Returns an unsubscribe.
- *   onPlayer(cb)                  Calls cb(view) now and on change. view = { offline, connected,
- *                                 playing (rule name or null), queued (count) }. offline is true
- *                                 when the player has been silent for 5 s.
- *   playerCommand("skip" | "clear")
- *                                 Skips the current action, or clears the queue.
- *
  * Window
  *   mountShell({ page, crumbs, actions })
  *                                 page: "dashboard" | "actions" | "media" | "viewers" | "overlays" | "settings" (marks the
  *                                 nav item). crumbs: string[] for the breadcrumb. actions: Node[]
  *                                 for the header's right side. Fills #sidebar and #page-header.
- *                                 Adds html.desktop-mac on macOS. Returns { setCrumbs(crumbs), setActions(nodes) }.
+ *                                 Returns { setCrumbs(crumbs), setActions(nodes) }.
  *
  * Sidebar (filled by mountShell): brand; account block (opens your TikTok profile, or / when no name);
- * nav; spacer; desktop only: the sound player controls and the "Update" button.
+ * nav; spacer.
  */
 import { TikLive } from "/tiklive.js";
 
@@ -125,14 +114,10 @@ export const THEME_SNIPPET =
 
 const USERNAME_KEY = "tiklive.username";
 const THEME_KEY = "tiklive.theme";
-const APP_AUDIO_KEY = "tiklive.appAudio";
 const THEMES = ["system", "light", "dark"];
-const PLAYER_OFFLINE_MS = 5000;
-const PLAYER_POLL_MS = 1000;
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 export const token = new URLSearchParams(location.search).get("token") ?? "";
-export const isDesktop = Boolean(window.tikliveDesktop);
 
 // ---------- Storage (falls back to memory when localStorage is unavailable) ----------
 
@@ -594,7 +579,6 @@ function syncUsername() {
   const name = getUsername();
   if (name !== currentName) connect(name);
   renderAccount();
-  refreshPlayer();
 }
 
 export function describeStatus(status) {
@@ -641,207 +625,6 @@ export function setTheme(theme) {
   if (!THEMES.includes(theme)) throw new Error(`Unknown theme: ${theme}`);
   writeStore(THEME_KEY, theme);
   applyTheme(theme);
-}
-
-// ---------- Desktop: app sound and the player ----------
-
-const clampVolume = (v) => Math.min(1, Math.max(0, Number(v) || 0));
-
-export function getAppAudio() {
-  try {
-    const saved = JSON.parse(readStore(APP_AUDIO_KEY) ?? "null");
-    return {
-      enabled: typeof saved?.enabled === "boolean" ? saved.enabled : true,
-      volume: Number.isFinite(saved?.volume) ? clampVolume(saved.volume) : 1,
-    };
-  } catch {
-    return { enabled: true, volume: 1 };
-  }
-}
-
-export function setAppAudio(patch) {
-  const current = getAppAudio();
-  const next = {
-    enabled: typeof patch.enabled === "boolean" ? patch.enabled : current.enabled,
-    volume: patch.volume === undefined ? current.volume : clampVolume(patch.volume),
-  };
-  writeStore(APP_AUDIO_KEY, JSON.stringify(next));
-  emit("audio", next);
-  return next;
-}
-
-export function onAppAudio(cb) {
-  return subscribe("audio", cb, getAppAudio);
-}
-
-// Player state as the sidebar and settings show it. Recomputed on each poll and each message.
-let player = null;
-let heardAt = Date.now();
-let disconnectedAt = null;
-let lastPlayerKey = "";
-let channel = null;
-
-function playerView() {
-  const now = Date.now();
-  const offline =
-    currentName !== "" &&
-    (now - heardAt > PLAYER_OFFLINE_MS ||
-      (disconnectedAt !== null && now - disconnectedAt > PLAYER_OFFLINE_MS));
-  return {
-    offline,
-    connected: !offline && player?.connected === true,
-    playing: typeof player?.playing === "string" ? player.playing : null,
-    queued: Number(player?.queued) || 0,
-  };
-}
-
-function refreshPlayer() {
-  const view = playerView();
-  const key = JSON.stringify(view);
-  if (key !== lastPlayerKey) {
-    lastPlayerKey = key;
-    emit("player", view);
-  }
-}
-
-export function onPlayer(cb) {
-  return subscribe("player", cb, playerView);
-}
-
-export function playerCommand(type) {
-  if (type !== "skip" && type !== "clear") throw new Error(`Unknown player command: ${type}`);
-  channel?.postMessage({ type });
-}
-
-// ---------- Desktop: update button (the sidebar's, at the bottom) ----------
-
-// Mirrors actionFor() in apps/desktop/src/updates/updateMachine.ts.
-function updateAction(s) {
-  if (s.status === "downloaded") return "install";
-  if (s.status === "available" || (s.status === "error" && s.errorContext === "download")) return "download";
-  return "none";
-}
-
-function updateLabel(s) {
-  if (s.status === "downloading") return `Downloading… ${Math.round(s.downloadPercent ?? 0)}%`;
-  if (s.status === "downloaded") return "Restart to update";
-  if (s.status === "available") return `Update to v${s.availableVersion}`;
-  return "Retry update";
-}
-
-function updateButton() {
-  const updates = window.tikliveDesktop.updates;
-  const button = el("button", { type: "button", class: "btn btn-primary update", hidden: true });
-  let state;
-
-  const render = (s) => {
-    state = s;
-    const busy = s.status === "downloading";
-    button.hidden = updateAction(s) === "none" && !busy;
-    button.disabled = busy;
-    button.textContent = updateLabel(s);
-    button.title = s.status === "error" || s.errorContext === "install" ? (s.message ?? "") : "";
-  };
-
-  button.addEventListener("click", async () => {
-    const action = state ? updateAction(state) : "none";
-    if (action === "download") {
-      await updates.download();
-    } else if (action === "install") {
-      const version = state.availableVersion ?? "";
-      if (confirm(`Restart tiklive to install v${version}? Live connections will drop briefly.`)) {
-        await updates.install();
-      }
-    }
-  });
-
-  // Subscribe before reading the current state, so no change is missed. A pushed state wins over
-  // the getState() snapshot, which may have been taken before it.
-  let pushed = false;
-  updates.onState((s) => {
-    pushed = true;
-    render(s);
-  });
-  updates
-    .getState()
-    .then((s) => {
-      if (!pushed) render(s);
-    })
-    .catch(() => {});
-  return button;
-}
-
-// The sidebar's player: sound on/off, volume, what's playing, skip and clear.
-function playerPanel() {
-  const speaker = el("span", { class: "muted", "aria-hidden": "true" });
-  const toggle = el("button", {
-    type: "button",
-    class: "switch",
-    role: "switch",
-    "aria-label": "App sound",
-    title: "Sounds and speech from the app",
-  });
-  const volume = el("input", {
-    type: "range",
-    min: "0",
-    max: "100",
-    step: "1",
-    class: "range",
-    "aria-label": "App volume",
-  });
-  const nowText = el("span", { class: "player-now-text" });
-  const skip = el(
-    "button",
-    { type: "button", class: "btn btn-ghost btn-small", title: "Skip the action that's playing" },
-    "Skip",
-  );
-  const clear = el(
-    "button",
-    { type: "button", class: "btn btn-ghost btn-small", title: "Drop the queue and stop what's playing" },
-    "Clear",
-  );
-  const now = el(
-    "div",
-    { class: "player-now", hidden: true },
-    nowText,
-    el("div", { class: "player-now-actions" }, skip, clear),
-  );
-  const offline = el("div", { class: "hint", hidden: true }, "Sound player offline");
-
-  const renderAudio = (a) => {
-    toggle.setAttribute("aria-checked", String(a.enabled));
-    speaker.replaceChildren(icon(a.enabled ? "speaker" : "speakerOff", 16));
-    volume.value = String(Math.round(a.volume * 100));
-    volume.title = `Volume ${Math.round(a.volume * 100)}%`;
-  };
-  const renderPlayer = (v) => {
-    offline.hidden = !v.offline;
-    const busy = !v.offline && Boolean(v.playing || v.queued > 0);
-    now.hidden = !busy;
-    if (busy) {
-      const parts = [v.playing ? `▶ ${v.playing}` : `${v.queued} queued`];
-      if (v.playing && v.queued > 0) parts.push(`${v.queued} queued`);
-      nowText.textContent = parts.join(" · ");
-      skip.disabled = !v.playing;
-    }
-  };
-
-  toggle.addEventListener("click", () =>
-    setAppAudio({ enabled: toggle.getAttribute("aria-checked") !== "true" }),
-  );
-  volume.addEventListener("input", () => setAppAudio({ volume: Number(volume.value) / 100 }));
-  skip.addEventListener("click", () => playerCommand("skip"));
-  clear.addEventListener("click", () => playerCommand("clear"));
-  onAppAudio(renderAudio);
-  onPlayer(renderPlayer);
-
-  return el(
-    "section",
-    { class: "player", "aria-label": "Sound player" },
-    el("div", { class: "player-row" }, speaker, volume, toggle),
-    now,
-    offline,
-  );
 }
 
 // ---------- Sidebar and window ----------
@@ -919,9 +702,6 @@ function buildSidebar(sidebar, page) {
     nav,
     el("div", { class: "sb-spacer" }),
   ];
-  if (isDesktop) {
-    parts.push(playerPanel(), updateButton());
-  }
   sidebar.replaceChildren(...parts);
   renderAccount();
   onStatus(() => renderAccount());
@@ -939,7 +719,6 @@ export function mountShell({ page, crumbs = [], actions = [] } = {}) {
     throw new Error("mountShell needs #sidebar, #main and #page-header. See app/shell.js.");
   }
   const app = sidebar.closest(".app") ?? document.body;
-  if (window.tikliveDesktop?.platform === "darwin") document.documentElement.classList.add("desktop-mac");
 
   buildSidebar(sidebar, page);
 
@@ -996,23 +775,4 @@ window.addEventListener("tiklive:username", syncUsername);
 window.addEventListener("storage", (event) => {
   if (event.key === null || event.key === USERNAME_KEY) syncUsername();
   if (event.key === null || event.key === THEME_KEY) applyTheme(getTheme());
-  if (event.key === null || event.key === APP_AUDIO_KEY) emit("audio", getAppAudio());
 });
-if (isDesktop) {
-  channel = new BroadcastChannel("tiklive-player");
-  channel.addEventListener("message", (event) => {
-    const message = event.data;
-    if (message?.type !== "status") return;
-    player = message;
-    heardAt = Date.now();
-    if (message.connected) disconnectedAt = null;
-    else disconnectedAt ??= heardAt;
-    refreshPlayer();
-  });
-  // Ask now, then poll. A silent player shows as offline, and a stale status clears.
-  channel.postMessage({ type: "status?" });
-  setInterval(() => {
-    channel.postMessage({ type: "status?" });
-    refreshPlayer();
-  }, PLAYER_POLL_MS);
-}

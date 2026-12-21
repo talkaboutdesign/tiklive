@@ -482,7 +482,7 @@
 
       const WAVE_BINS = 1200;
       const MIC_DENIED =
-        "tiklive can't use the microphone. Allow it in System Settings → Privacy & Security → Microphone, then try again.";
+        "tiklive can't use the microphone. Allow microphone access for this page in your browser, then try again.";
       const MIC_MISSING = "No microphone found.";
       const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
       const SUGGESTIONS = ["airhorn", "applause", "bruh", "drumroll", "wow", "sad trombone"];
@@ -1438,13 +1438,7 @@
           rec.error = message;
           if (dialog.open) renderRecorder();
         };
-        // In the desktop app the OS may need its own prompt first.
-        let granted = true;
-        if (window.tikliveDesktop?.requestMicrophone) {
-          granted = await window.tikliveDesktop.requestMicrophone().catch(() => false);
-        }
         if (!dialog.open) return;
-        if (!granted) return fail(MIC_DENIED);
 
         let stream;
         try {

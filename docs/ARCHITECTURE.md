@@ -87,7 +87,7 @@ Two details matter for correctness:
 ## How it reaches TikTok
 
 1. **Room lookup.** `GET tiktok.com/api-live/user/room/?uniqueId=…` returns the current room ID and whether the
-   user is live. It needs no signature.
+   user is live. It needs no signature. If it fails, the public `tiktok.com/@user/live` page is read instead.
 2. **Device cookie.** A plain `GET tiktok.com/` issues an anonymous `ttwid` cookie.
 3. **WebSocket.** Connects to `wss://webcast-ws.tiktok.com/webcast/im/ws_proxy/ws_reuse_supplement/` (falls back
    to `webcast-ws.us.tiktok.com`) with that cookie. It sends an `im_enter_room` frame, a heartbeat every 10
@@ -114,16 +114,20 @@ skips it. That request also provides the resume cursor, which is why tiklive has
 Each connection attempt does three things:
 
 1. **Room lookup.** `GET https://www.tiktok.com/api-live/user/room/?uniqueId=…` returns the room ID
-   and whether the user is live. This call needs no signature. An empty body or HTTP 429 becomes
-   a `TikTokRequestError` with `rateLimited: true`.
+   and whether the user is live. This call needs no signature. When it fails or is rate limited, the
+   lookup reads the same room data from the JSON embedded in the public `https://www.tiktok.com/@user/live`
+   page, which TikTok limits separately. If both fail, the API's error is reported: an empty body or
+   HTTP 429 becomes a `TikTokRequestError` with `rateLimited: true`. A not-found answer from the API
+   is final and skips the page.
 2. **Device cookie.** A plain `GET https://www.tiktok.com/` returns an anonymous `ttwid` cookie.
    It's cached. If the socket later refuses to open, a fresh cookie is fetched once and the open
    is retried.
 3. **Socket.** Connects to `wss://webcast-ws.tiktok.com/webcast/im/ws_proxy/ws_reuse_supplement/`
    and falls back to `webcast-ws.us.tiktok.com`. It sends the `ttwid` cookie and an
-   `im_enter_room` frame. A heartbeat goes out every 10 seconds, and each frame with a log ID is
-   acked. If nothing arrives for 60 seconds (`idleTimeout`), the socket counts as dropped and the
-   stream reconnects.
+   `im_enter_room` frame tagged with a random enter ID. A heartbeat with a rising sequence number
+   goes out every 10 seconds. Batches that ask for an ack (`needAck`) are acked with their
+   `internalExt`. TikTok answers each heartbeat, so if nothing arrives for 30 seconds (`idleTimeout`),
+   the socket counts as dropped and the stream reconnects.
 
 **Why there's no signing.** TikTok's website signs an `im/fetch` request (`X-Bogus`, `X-Gnarly`)
 before it opens the socket. The socket itself doesn't depend on that request. Skipping it is why

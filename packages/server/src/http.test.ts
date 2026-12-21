@@ -197,7 +197,7 @@ const openSocket = (url: string) =>
     ws.onmessage = (event) => {
       const message = JSON.parse(String(event.data)) as Msg;
       messages.push(message);
-      for (const waiter of [...waiters]) {
+      for (const waiter of waiters.slice()) {
         if (waiter.predicate(message)) {
           waiters.splice(waiters.indexOf(waiter), 1);
           waiter.resolve(message);

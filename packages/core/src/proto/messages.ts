@@ -12,6 +12,9 @@ import type {
   GoalItem,
   LiveEvent,
   LiveUser,
+  PollEvent,
+  PollOption,
+  TreasureChestEvent,
 } from "@tiklive/contracts";
 import type { RawMessage } from "./frames.ts";
 import { decode, type ProtoMessage } from "./wire.ts";
@@ -32,6 +35,12 @@ function common(m: ProtoMessage): { msgId: string; timestamp: number; displayKey
 
 function imageUrl(image: ProtoMessage | undefined): string {
   return image?.strs(1)[0] ?? "";
+}
+
+/** TikTok mixes unix seconds and ms; anything below 1e12 is seconds. Zero means unset. */
+function unixMs(value: number): number | undefined {
+  if (!value || value < 0) return undefined;
+  return value < 1e12 ? value * 1000 : value;
 }
 
 // FollowInfo.followStatus: the viewer's relationship to the streamer.
@@ -308,7 +317,67 @@ const decoders: Record<string, Decoder> = {
       })),
     };
   },
+
+  // Treasure chests. Field numbers: 2=MessageRedEnvelopInfo (1=envelopeId, 4=sender nickname,
+  // 5=diamondCount, 6=peopleCount, 7=unpackAt (unix s), 8=sender userId, 9=sender avatar),
+  // 3=display (1=new, 2=hide, 3=public screen notice).
+  WebcastEnvelopeMessage(m): TreasureChestEvent | undefined {
+    const info = m.msg(2);
+    const chestId = info?.str(1) ?? "";
+    if (!info || !chestId) return undefined;
+    const opensAt = unixMs(info.num(7));
+    return {
+      type: "treasureChest",
+      ...base(m),
+      chestId,
+      status: CHEST_STATUS[m.num(3)] ?? "unknown",
+      sender: { userId: info.str(8), nickname: info.str(4), profilePictureUrl: imageUrl(info.msg(9)) },
+      diamondCount: info.num(5),
+      peopleCount: info.num(6),
+      ...(opensAt ? { opensAt } : {}),
+    };
+  },
+
+  // Polls. Field numbers: 3=pollId, 4=start (1=startTime, 2=endTime, 3=options, 4=title),
+  // 5=end (1=endType, 2=options), 6=update (2=options), 8=basic info (3=title).
+  // Options: 1=votes, 2=text, 3=index. Exactly one of start, update and end is set.
+  WebcastPollMessage(m): PollEvent | undefined {
+    const pollId = m.id(3);
+    const start = m.msg(4);
+    const end = m.msg(5);
+    const update = m.msg(6);
+    const content = start ?? end ?? update;
+    if (!pollId || pollId === "0" || !content) return undefined;
+    const status = start ? "started" : end ? "ended" : "updated";
+    const options = content
+      .msgs(start ? 3 : 2)
+      .map((o): PollOption => ({ index: o.num(3), text: o.str(2), votes: o.num(1) }))
+      .sort((a, b) => a.index - b.index);
+    const endsAt = start ? unixMs(start.num(2)) : undefined;
+    return {
+      type: "poll",
+      ...base(m),
+      pollId,
+      status,
+      title: start?.str(4) || m.msg(8)?.str(3) || "",
+      options,
+      ...(endsAt ? { endsAt } : {}),
+      ...(end ? { endReason: POLL_END_REASON[end.num(1)] ?? "other" } : {}),
+    };
+  },
 };
+
+const CHEST_STATUS: Readonly<Record<number, TreasureChestEvent["status"]>> = {
+  1: "new",
+  2: "hidden",
+  3: "notice",
+};
+const POLL_END_REASON: ReadonlyArray<NonNullable<PollEvent["endReason"]>> = [
+  "time",
+  "host",
+  "other",
+  "admin",
+];
 
 function base(m: ProtoMessage): { timestamp: number; msgId?: string } {
   const { msgId, timestamp } = common(m);

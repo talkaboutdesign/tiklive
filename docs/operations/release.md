@@ -2,7 +2,7 @@
 
 > For maintainers. Using tiklive? See [docs/user](../user/).
 
-tiklive ships as one npm package, `tiklive`, and one desktop app. Both get the same version. Releases use
+tiklive ships as one npm package, `tiklive`. Releases use
 [Changesets](https://github.com/changesets/changesets) and GitHub Actions, on two channels, with no approvals:
 
 - **Nightly:** built on a schedule, at most every six hours, when `main` has new commits and pending changesets.
@@ -37,14 +37,8 @@ none. When one is due:
    for example `0.6.0-nightly.20261012173210` while `0.6.0` is pending. Nothing is committed: the changesets
    stay pending on `main` until a stable release.
 3. `tiklive` is published under the npm `nightly` dist-tag (`npx tiklive@nightly`). `latest` doesn't move.
-4. The desktop app is built and signed from that commit (`release-desktop.yml`). With a nightly version,
-   electron-builder writes `nightly*.yml` update files instead of `latest*.yml`.
-5. The commit is tagged `vX.Y.Z-nightly.<timestamp>` and gets a GitHub prerelease with the pending changelog,
-   the installers and the `nightly*.yml` files. Prereleases are never marked latest.
-
-Desktop users choose their channel in **Settings** → **Update channel**. On Stable the app reads the latest
-release (`latest*.yml`). On Nightly it reads the newest `v*-nightly.*` prerelease (`nightly*.yml`). A nightly
-build defaults to Nightly. See [docs/user/desktop.md](../user/desktop.md#stable-or-nightly).
+4. The commit is tagged `vX.Y.Z-nightly.<timestamp>` and gets a GitHub prerelease with the pending changelog.
+   Prereleases are never marked latest.
 
 To build a nightly of `main` right away (to ship sooner than the schedule, or to retry a failed one): Actions → **Release** →
 **Run workflow** on `main`, channel `nightly`.
@@ -59,12 +53,7 @@ wait for the next release.
    `0.6.0-nightly.*` ships as `0.6.0`) and writes the `CHANGELOG.md` entries. The workflow commits that as
    "Release: vX.Y.Z" and merges it into `main` (a fast-forward when nothing landed after the nightly).
 2. `tiklive` is published to npm under `latest` (trusted publishing, OIDC, no tokens).
-3. The desktop app is built from the version commit (`release-desktop.yml`).
-4. The `vX.Y.Z` GitHub Release is created on that commit with the server's changelog as notes, and the installers
-   and `latest*.yml` files attached.
-
-The GitHub Release is created only after every installer exists. The desktop app's updater reads the latest
-release, so it must never see a release without its `latest*.yml` files.
+3. The `vX.Y.Z` GitHub Release is created on that commit with the server's changelog as notes.
 
 To change what the stable release contains, change what's on `main` and wait for (or start) the next nightly.
 
@@ -76,57 +65,21 @@ To change what the stable release contains, change what's on `main` and wait for
   next nightly, and promote that.
 - **npm publish fails after the version commit:** fix the cause, then use **Re-run failed jobs**, or run
   **Release** with channel `stable` again. It finds the version commit on `main` and continues from there.
-- **The desktop build or GitHub Release fails:** npm already has the version. Use **Re-run failed jobs**.
+- **The GitHub Release fails:** npm already has the version. Use **Re-run failed jobs**.
 
 Useful commands:
 
 - `bun run release -- --dry-run` packs the package and shows what would be published, without publishing.
-- `bun run build:binaries` builds a standalone `tiklive` binary for your platform into `dist/bin/` (`--all` for
-  every target). Releases don't ship them yet.
 - A version with a prerelease suffix publishes under a dist-tag named after it: `0.6.0-nightly.*` under `nightly`,
   `0.3.0-next.1` under `next`.
 
 ## Environment and secrets
 
 The release jobs run in a GitHub environment named `release`. It allows only the `main` branch and has no required
-reviewers. The signing secrets live in that environment, so only runs on `main` can read them, and only the
-maintainer can push to `main`.
+reviewers, and only the maintainer can push to `main`. Publishing needs no secrets.
 
 npm's trusted publisher for `tiklive` is set to GitHub repository `talkaboutdesign/tiklive`, workflow
 `release.yml`, environment `release`, and allows direct publishing (not stage-only).
-
-| Secret (environment `release`) | Value                                                                         |
-| ------------------------------ | ----------------------------------------------------------------------------- |
-| `CSC_LINK`                     | `base64 -i DeveloperID.p12` output (the Developer ID Application certificate) |
-| `CSC_KEY_PASSWORD`             | the .p12 password                                                             |
-| `APPLE_API_KEY`                | contents of `AuthKey_XXXXXXXXXX.p8`                                           |
-| `APPLE_API_KEY_ID`             | the App Store Connect API key ID                                              |
-| `APPLE_API_ISSUER`             | the issuer ID from App Store Connect (a UUID)                                 |
-
-Without the Apple secrets, the mac build is unsigned. Windows builds are unsigned.
-
-### Developer ID certificate expiry
-
-The Developer ID certificate expires on **February 1, 2027**. Before then, create a new one, export it with a
-password, and update `CSC_LINK` and `CSC_KEY_PASSWORD`. Builds that are already notarized keep working after the
-certificate expires.
-
-### Local signed builds
-
-To sign and notarize a macOS build on your own machine, copy `apps/desktop/signing.env.example` to
-`apps/desktop/.env.signing` (gitignored) and fill it in. Then run:
-
-```sh
-bun run --filter @tiklive/desktop dist:mac:signed
-```
-
-It signs with the Developer ID Application certificate in your keychain and notarizes with the App Store Connect
-API key. `dist:mac` builds unsigned, and `dist:win` builds the Windows installer.
-
-## Test a desktop build without releasing
-
-Actions → **Desktop build** → **Run workflow** on `main` builds the desktop installers without publishing anything.
-The installers are uploaded as workflow artifacts.
 
 ## One-time migration: the rename to `tiklive`
 
@@ -142,8 +95,8 @@ steps once, in order.
    bun run release --otp=123456     # the 2FA code from your authenticator app
    ```
 
-   Don't publish a newer version by hand: the Release workflow only builds the desktop app and creates the
-   GitHub Release when it publishes the version itself.
+   Don't publish a newer version by hand: the Release workflow only creates the GitHub Release when it publishes
+   the version itself.
 
 2. **Add the trusted publisher** on npmjs.com for the `tiklive` package: GitHub repository
    `talkaboutdesign/tiklive`, workflow `release.yml`, environment `release`.

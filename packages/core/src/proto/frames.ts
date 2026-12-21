@@ -109,23 +109,45 @@ export async function decodeSocketFrame(
   return { frame, result: decodeFetchResult(payload) };
 }
 
-export function encodeHeartbeat(roomId: string): Uint8Array {
-  const hb = new ProtoWriter().varint(1, roomId).finish();
+/**
+ * Keep-alive for the joined room. `seq` counts heartbeats on this socket, starting at 1;
+ * TikTok echoes it back, so a fresh socket starts counting again.
+ */
+export function encodeHeartbeat(roomId: string, seq?: number): Uint8Array {
+  const hb = new ProtoWriter().varint(1, roomId).varint(2, seq).finish();
   return encodePushFrame({ payloadType: "hb", payload: hb });
 }
 
-/** Joins the room on an open socket. Mirrors the frame TikTok's web client sends. */
-export function encodeEnterRoom(roomId: string, cursor?: string): Uint8Array {
+/**
+ * Joins the room on an open socket. Mirrors the frame TikTok's web client sends.
+ * `enterId` tags this join so messages meant for an earlier room on the same socket
+ * can be told apart; TikTok echoes it back. Defaults to a random positive int64.
+ */
+export function encodeEnterRoom(roomId: string, cursor?: string, enterId = randomEnterId()): Uint8Array {
   const enter = new ProtoWriter()
     .varint(1, roomId)
     .varint(4, 12) // live_id: constant for TikTok LIVE
     .string(5, "audience")
     .string(6, cursor)
+    .varint(8, enterId)
+    .string(9, "0") // filter_welcome_msg
     .finish();
   return encodePushFrame({ payloadType: "im_enter_room", payload: enter });
 }
 
-/** Acknowledges a message batch. The web client sends '-' as the payload. */
+/**
+ * Acknowledges a message batch that asked for one (`needAck`). The payload is the
+ * batch's `internalExt`; '-' stands in when TikTok sent none.
+ */
 export function encodeAck(logId: string, payload = "-"): Uint8Array {
   return encodePushFrame({ logId, payloadType: "ack", payload: textEncoder.encode(payload) });
+}
+
+/** A random positive int64 as a decimal string, for {@link encodeEnterRoom}. */
+export function randomEnterId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  bytes[0]! &= 0x7f; // Keep it positive.
+  let id = 0n;
+  for (const byte of bytes) id = (id << 8n) | BigInt(byte);
+  return (id === 0n ? 1n : id).toString();
 }

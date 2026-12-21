@@ -25,31 +25,31 @@ packages/server      SessionManager, Session, HTTP/WS routes (http.ts), Server.l
                      Publishes to npm as `tiklive`, and bundles the other three packages.
 packages/client      TikLive browser/Node client, built to dist/tiklive.js (served as /tiklive.js).
                      No Effect, no runtime deps.
-apps/desktop         Electron app: runs the server in-process on 127.0.0.1:8080, shows the dashboard,
-                     auto-updates via electron-updater (src/updates/). Main + preload bundle to dist-electron/
 examples/overlays    Dashboard and OBS overlays (plain HTML, no build step)
 docs/                Index in docs/README.md. user/ (using tiklive), operations/ (releases),
                      PROTOCOL.md, ARCHITECTURE.md
+scripts/             release.ts (npm publish, used by CI), smoke-package.ts (`bun run test:package`)
 patches/             Patch to @effect/vitest (see Gotchas)
 .repos/              Gitignored reference repos. Read-only, never committed.
 ```
 
-Dependency direction: `contracts` ← `core` ← `server` ← `desktop`. `contracts` ← `client` (types only). Don't make
+Dependency direction: `contracts` ← `core` ← `server`. `contracts` ← `client` (types only). Don't make
 `core` import from `server`, and don't make `client` import Effect.
 
 ## Commands
 
-Bun 1.4.3 (pinned in `package.json` `packageManager`). Use `bun`, not `npm`, `pnpm`, or `yarn`.
+Bun 1.4.4 (pinned in `package.json` `packageManager`). Use `bun`, not `npm`, `pnpm`, or `yarn`. npm appears only
+where users meet it: publishing (trusted publishing needs the npm CLI) and the package smoke test.
 
 | Command                        | What it does                                                                                |
 | ------------------------------ | ------------------------------------------------------------------------------------------- |
 | `bun install`                  | Install (uses `bun.lock`, and refuses versions published less than 3 days ago)              |
 | `bun run dev`                  | Build the client, then run the server with `--watch` and serve `examples/overlays` on :8080 |
 | `bun run start`                | Same, without watching                                                                      |
-| `bun run desktop:dev`          | Build the client, bundle the desktop app and launch Electron                                |
-| `bun run build`                | Build packages that have a `build` script (currently the client)                            |
+| `bun run build`                | Build the browser client and the `tiklive` package into `dist/`                             |
 | `bun run test`                 | Tests on the Bun runtime (`bun --bun vp test run`)                                          |
-| `bun run test:node`            | Tests on Node (`vp test run`)                                                               |
+| `bun run test:node`            | The same tests on Node (`vp test run`)                                                      |
+| `bun run test:package`         | Build, pack and npm-install `tiklive`, then run it on Node and Bun (`scripts/`)             |
 | `bun run typecheck`            | `tsc --noEmit` in every workspace package                                                   |
 | `bun run lint` / `bun run fmt` | `vp lint` / `vp fmt`                                                                        |
 | `bun run check`                | `vp check` plus typecheck                                                                   |
@@ -75,7 +75,7 @@ Test files are `packages/*/src/**/*.test.ts` (see `vite.config.ts`).
 
 ## Effect 4 conventions
 
-The Effect packages are at **4.0.2** (`effect`, `@effect/platform-bun`, `@effect/platform-node`,
+The Effect packages are at **4.2.1** (`effect`, `@effect/platform-bun`, `@effect/platform-node`,
 `@effect/vitest`), pinned in the root `workspaces.catalog`. Add or upgrade dependencies through the catalog,
 not with a version in one package.
 
@@ -122,8 +122,11 @@ Patterns used here:
   (`chatFrame`, `streamEndFrame`). Use them instead of hitting TikTok. Tests should never reach
   tiktok.com.
 - `packages/core/src/demo.test.ts` and `LiveConnection.test.ts` show the patterns.
-- **Run tests on both runtimes** when you touch core, server, or contracts: `bun run test` and `bun run test:node`.
-  CI runs both.
+- **One framework, two runtimes.** Tests use Vitest through Vite+ (`vp test`). The published package runs on Node
+  (`npx tiklive`, most library users) and on Bun (`bunx tiklive`), and the HTTP layers differ, so CI runs the same
+  suite on both. Run `bun run test` and `bun run test:node` when you touch core, server, or contracts.
+- `bun run test:package` checks the packed tarball the way users install it. Run it after changing exports,
+  `package.json`, the build, or `bin.ts`.
 - Assert on observable behavior: messages out, stats, state transitions, errors. Don't assert implementation
   details or mirror the code in the test.
 - Frames are protobuf: when a test needs a new message type, build the frame with `ProtoWriter`
@@ -133,13 +136,13 @@ Patterns used here:
 
 1. The smallest proof: the tests you wrote or touched, on the runtime you changed.
 2. `bun run typecheck` for the packages you changed.
-3. `bun run lint` (and `bun run fmt` for formatting, print width 110).
+3. `bun run check` (format check, lint and typecheck; `bun run fmt` fixes formatting, print width 110).
 4. For server or overlay changes, run `bun run dev` and check the affected page or endpoint with curl or a
    browser. `username=demo` gives fake events, and `GET /api/sessions/demo` shows that session's status.
 
 ## Gotchas
 
-- **`patches/@effect%2Fvitest@4.0.2.patch`** rewires `@effect/vitest` to re-export `vite-plus/test` instead of
+- **`patches/@effect%2Fvitest@4.2.1.patch`** rewires `@effect/vitest` to re-export `vite-plus/test` instead of
   `vitest`. Keep it. If you bump `@effect/vitest`, re-check the patch against the new version.
 - **`minimumReleaseAge` in `bunfig.toml`** (3 days) blocks very new package versions as a supply-chain guard.
   Don't disable it. If an install fails on a new version, wait, or pin the older one.
@@ -157,9 +160,9 @@ Patterns used here:
   for local dev.
 - The Bun-only code path: `bin.ts` picks `platform/bun.ts` when `Bun` is defined, otherwise `platform/node.ts`.
   Don't import Bun-only modules from shared code.
-- **Reference repos in `.repos/`** are for reading only. `TikTok-Live-Connector` is AGPL. Both it and
-  `tiktok-live-proto` are third-party code. Read field numbers and message shapes from them, but never copy
-  code, comments or structure. Write the decoders yourself.
+- **Reference repos in `.repos/`** are for reading only. Anything there is third-party code, some of it under
+  copyleft licenses. Read field numbers and message shapes from it, but never copy code, comments or structure,
+  and don't name other TikTok libraries in this repo's code or docs. Write the decoders yourself.
 
 ## Principles
 

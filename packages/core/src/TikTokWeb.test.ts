@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
-import { make, parseGiftList, pickHlsUrl } from "./TikTokWeb.ts";
+import { make, parseGiftList, parseLivePage, pickHlsUrl } from "./TikTokWeb.ts";
 
 describe("parseGiftList", () => {
   it("maps catalog entries to GiftInfo, skipping entries without an id or name", () => {
@@ -127,4 +127,132 @@ describe("room lookup failures", () => {
       ),
     ),
   );
+});
+
+const roomData = {
+  user: {
+    id: "42",
+    uniqueId: "someone",
+    nickname: "Some One",
+    avatarThumb: "https://img/a.webp",
+    roomId: "777",
+  },
+  stats: { followerCount: 1200 },
+  liveRoom: { status: 2, title: "Hello", startTime: 1791744000, liveRoomStats: { userCount: 15 } },
+};
+
+const livePage = (state: unknown) =>
+  `<html><head><script id="SIGI_STATE" type="application/json">${JSON.stringify(state)}</script></head></html>`;
+
+/** An HttpClient that answers by URL path and records every path it was asked for. */
+const routes = (handlers: Record<string, () => Response>) => {
+  const requested: Array<string> = [];
+  const client = HttpClient.make((request, url) => {
+    requested.push(url.pathname);
+    const handler = handlers[url.pathname];
+    return Effect.succeed(
+      HttpClientResponse.fromWeb(request, handler ? handler() : new Response(null, { status: 500 })),
+    );
+  });
+  return { client, requested };
+};
+
+describe("parseLivePage", () => {
+  it("reads the room data embedded in a live page", () => {
+    expect(parseLivePage(livePage({ LiveRoom: { liveRoomUserInfo: roomData } }))).toEqual(roomData);
+  });
+
+  it("returns undefined for pages without room data", () => {
+    expect(parseLivePage("<html>captcha</html>")).toBeUndefined();
+    expect(parseLivePage(livePage({ LiveRoom: {} }))).toBeUndefined();
+    expect(parseLivePage(livePage(null))).toBeUndefined();
+    expect(
+      parseLivePage('<script id="SIGI_STATE" type="application/json">{not json</script>'),
+    ).toBeUndefined();
+  });
+});
+
+describe("room lookup", () => {
+  it.effect("maps the room API response", () => {
+    const http = routes({
+      "/api-live/user/room/": () => Response.json({ statusCode: 0, data: roomData }),
+    });
+    return Effect.gen(function* () {
+      const web = yield* make();
+      const room = yield* web.getRoomStatus("@Someone");
+      expect(room).toEqual({
+        roomId: "777",
+        isLive: true,
+        title: "Hello",
+        viewerCount: 15,
+        owner: {
+          userId: "42",
+          uniqueId: "someone",
+          nickname: "Some One",
+          profilePictureUrl: "https://img/a.webp",
+          followerCount: 1200,
+        },
+        streamStartedAt: 1791744000000,
+      });
+      expect(http.requested).toEqual(["/api-live/user/room/"]);
+    }).pipe(Effect.provideService(HttpClient.HttpClient, http.client));
+  });
+
+  it.effect("falls back to the live page when the API is rate limited", () => {
+    const http = routes({
+      "/api-live/user/room/": () => new Response("", { status: 200 }),
+      "/@someone/live": () => new Response(livePage({ LiveRoom: { liveRoomUserInfo: roomData } })),
+    });
+    return Effect.gen(function* () {
+      const web = yield* make();
+      const room = yield* web.getRoomStatus("someone");
+      expect(room).toMatchObject({ roomId: "777", isLive: true, owner: { uniqueId: "someone" } });
+      expect(http.requested).toEqual(["/api-live/user/room/", "/@someone/live"]);
+    }).pipe(Effect.provideService(HttpClient.HttpClient, http.client));
+  });
+
+  it.effect("reports the API error when the live page has no room data either", () => {
+    const http = routes({
+      "/api-live/user/room/": () => new Response(null, { status: 429 }),
+      "/@someone/live": () => new Response("<html>captcha</html>"),
+    });
+    return Effect.gen(function* () {
+      const web = yield* make();
+      const result = yield* Effect.result(web.getRoomStatus("someone"));
+      expect(result).toMatchObject({
+        _tag: "Failure",
+        failure: { _tag: "TikTokRequestError", status: 429, rateLimited: true },
+      });
+    }).pipe(Effect.provideService(HttpClient.HttpClient, http.client));
+  });
+
+  it.effect("does not consult the live page for an account that doesn't exist", () => {
+    const http = routes({
+      "/api-live/user/room/": () => Response.json({ statusCode: 19881007 }),
+      "/@someone/live": () => new Response(livePage({ LiveRoom: { liveRoomUserInfo: roomData } })),
+    });
+    return Effect.gen(function* () {
+      const web = yield* make();
+      const result = yield* Effect.result(web.getRoomStatus("someone"));
+      expect(result).toMatchObject({ _tag: "Failure", failure: { _tag: "UserNotFound" } });
+      expect(http.requested).toEqual(["/api-live/user/room/"]);
+    }).pipe(Effect.provideService(HttpClient.HttpClient, http.client));
+  });
+
+  it.effect("uses the live room's id when the user record has none", () => {
+    const http = routes({
+      "/api-live/user/room/": () =>
+        Response.json({
+          data: {
+            ...roomData,
+            user: { ...roomData.user, roomId: "" },
+            liveRoom: { ...roomData.liveRoom, roomId: "888" },
+          },
+        }),
+    });
+    return Effect.gen(function* () {
+      const web = yield* make();
+      expect(yield* web.getRoomStatus("someone")).toMatchObject({ roomId: "888", isLive: true });
+    }).pipe(Effect.provideService(HttpClient.HttpClient, http.client));
+  });
 });

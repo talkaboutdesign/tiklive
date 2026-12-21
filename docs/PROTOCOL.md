@@ -215,26 +215,39 @@ de-duplication). `user` is a `LiveUser`:
 }
 ```
 
-| `type`       | Fields (besides `type`, `timestamp`, `msgId?`)                                                                                                                                                                                          |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `chat`       | `user`, `comment: string`, `emotes: Emote[]`                                                                                                                                                                                            |
-| `chatDelete` | `msgIds: string[]` (msgIds of earlier `chat` events that were deleted), `userIds: string[]` (authors of deleted messages, when TikTok sends them; often empty)                                                                          |
-| `gift`       | `user`, `giftId`, `giftName`, `giftImageUrl`, `diamondCount` (coins per gift), `repeatCount` (count within the combo), `streaking: boolean`, `totalDiamonds` (`diamondCount × repeatCount`), `groupId`, `receiver?: {userId, nickname}` |
-| `like`       | `user`, `likeCount`, `totalLikeCount`                                                                                                                                                                                                   |
-| `follow`     | `user`                                                                                                                                                                                                                                  |
-| `share`      | `user`                                                                                                                                                                                                                                  |
-| `join`       | `user`                                                                                                                                                                                                                                  |
-| `subscribe`  | `user`, `subMonth`                                                                                                                                                                                                                      |
-| `question`   | `user`, `question: string`                                                                                                                                                                                                              |
-| `emote`      | `user`, `emotes: Emote[]`                                                                                                                                                                                                               |
-| `viewers`    | `viewerCount`, `topViewers: TopViewer[]` (`{user, coinCount, rank}`)                                                                                                                                                                    |
-| `streamEnd`  | `reason: "ended" \| "suspended"`                                                                                                                                                                                                        |
-| `goal`       | `goalId: string`, `description` (e.g. "GIFT GAL"), `goals: GoalItem[]`, `contributors: GoalContributor[]`, `endsAt?` (unix ms)                                                                                                          |
+| `type`          | Fields (besides `type`, `timestamp`, `msgId?`)                                                                                                                                                                                                                                                         |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `chat`          | `user`, `comment: string`, `emotes: Emote[]`                                                                                                                                                                                                                                                           |
+| `chatDelete`    | `msgIds: string[]` (msgIds of earlier `chat` events that were deleted), `userIds: string[]` (authors of deleted messages, when TikTok sends them; often empty)                                                                                                                                         |
+| `gift`          | `user`, `giftId`, `giftName`, `giftImageUrl`, `diamondCount` (coins per gift), `repeatCount` (count within the combo), `streaking: boolean`, `totalDiamonds` (`diamondCount × repeatCount`), `groupId`, `receiver?: {userId, nickname}`                                                                |
+| `like`          | `user`, `likeCount`, `totalLikeCount`                                                                                                                                                                                                                                                                  |
+| `follow`        | `user`                                                                                                                                                                                                                                                                                                 |
+| `share`         | `user`                                                                                                                                                                                                                                                                                                 |
+| `join`          | `user`                                                                                                                                                                                                                                                                                                 |
+| `subscribe`     | `user`, `subMonth`                                                                                                                                                                                                                                                                                     |
+| `question`      | `user`, `question: string`                                                                                                                                                                                                                                                                             |
+| `emote`         | `user`, `emotes: Emote[]`                                                                                                                                                                                                                                                                              |
+| `viewers`       | `viewerCount`, `topViewers: TopViewer[]` (`{user, coinCount, rank}`)                                                                                                                                                                                                                                   |
+| `streamEnd`     | `reason: "ended" \| "suspended"`                                                                                                                                                                                                                                                                       |
+| `goal`          | `goalId: string`, `description` (e.g. "GIFT GAL"), `goals: GoalItem[]`, `contributors: GoalContributor[]`, `endsAt?` (unix ms)                                                                                                                                                                         |
+| `battle`        | `battleId`, `status: "notStarted" \| "started" \| "finished" \| "punishStarted" \| "punishFinished" \| "unknown"`, `action` (what changed, e.g. `open`, `finish`, `cutShort`), `startedAt?` (unix ms), `durationSeconds`, `hosts: BattleHost[]` (`{user, score?, result?: "win" \| "lose" \| "draw"}`) |
+| `battleScore`   | `battleId`, `reason: "scoreUpdate" \| "battleEnd" \| "other"`, `teams: BattleTeam[]` (`{hostUserId, score, topGifters: {user, score}[]}`)                                                                                                                                                              |
+| `treasureChest` | `chestId`, `status: "new" \| "hidden" \| "notice" \| "unknown"`, `sender: {userId, nickname, profilePictureUrl}`, `diamondCount` (coins in the chest), `peopleCount` (how many can claim), `opensAt?` (unix ms)                                                                                        |
+| `poll`          | `pollId`, `status: "started" \| "updated" \| "ended"`, `title`, `options: PollOption[]` (`{index, text, votes}`), `endsAt?` (unix ms, with `started`), `endReason?: "time" \| "host" \| "admin" \| "other"` (with `ended`)                                                                             |
 
 `GoalItem` is `{ kind: "gift" | "other", giftId?, giftName?, giftImageUrl?, progress, target }`. `kind` is `gift`
 when the target counts one kind of gift (then the gift fields are set). `GoalContributor` is
 `{ user: { userId, nickname, profilePictureUrl }, count }`. Contributors come in TikTok's order, and the list may not
 include everyone, so `count`s don't always add up to `progress`.
+
+**Battles.** `battle` reports a LIVE battle (PK) changing state, and `battleScore` carries the running
+scores while it lasts. Match teams to hosts with `BattleTeam.hostUserId` and `BattleHost.user.userId`.
+
+**Treasure chests.** `treasureChest` is sent when a chest appears (`new`) and when TikTok hides it (`hidden`).
+Chests from TikTok itself have an empty `sender`.
+
+**Polls.** Each `poll` event carries every option with its current `votes`. `title` comes with `started` and
+may be empty on later updates, so keep the one you have. `index` is stable for the life of a poll.
 
 **Goals.** Each `goal` event is the full state of goal `goalId`, sent when the goal appears and each time its
 progress changes. Replace the previous state of that goal with the newest one. A new `goalId` means a new goal.
@@ -381,7 +394,8 @@ with `PUT /api/rules`, sending the `revision` you last read. A save based on an 
   Clients must ignore unknown fields and event types. The browser client already does.
 - Actions (the `action` message, the `actions` subscribe option, `actions=1`, and the `/api/rules`,
   `/api/media`, `/api/media/import`, `/api/sounds/search` and `/media/:file` routes) was an additive change, so `PROTOCOL_VERSION` stays at 1.
-  So were `PATCH /api/media/:id`, the follow fields on `LiveUser`, `SessionStatus.hlsUrl`, the `goal` event and
+  So were `PATCH /api/media/:id`, the follow fields on `LiveUser`, `SessionStatus.hlsUrl`, the `goal`, `treasureChest`
+  and `poll` events and
   `LiveUser.gifterLevel`, and the
   rule additions: the `join` trigger, the `friends` audience, `minFollowers` and `oncePerStream`, and the `{followers}` placeholder.
   The `webhook` step is another additive rule change, so `PROTOCOL_VERSION` stays at 1. Older players skip the

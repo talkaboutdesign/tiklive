@@ -47,7 +47,7 @@ match one with `Effect.catchTag`. A stream that fails with `UserOffline` on its 
 streamer isn't live.
 
 Reconnects, backoff, de-duplication and the room lookup are handled for you. A socket that receives nothing
-for `idleTimeout` (default 60 seconds) counts as dropped and reconnects. Interrupting the stream closes
+for `idleTimeout` (default 30 seconds) counts as dropped and reconnects. Interrupting the stream closes
 the socket.
 
 Other exports:
@@ -185,6 +185,10 @@ Each event has `type`, `timestamp` (unix ms), and usually `msgId`. Users look li
 | `viewers`                   | `viewerCount`, `topViewers[]`                                                                                                     |
 | `streamEnd`                 | `reason`: `ended` \| `suspended`                                                                                                  |
 | `goal`                      | `goalId`, `description`, `goals[]` (`kind`, `progress`, `target`, gift fields), `contributors[]` (`user`, `count`), `endsAt?`     |
+| `battle`                    | `battleId`, `status`, `action`, `startedAt?`, `durationSeconds`, `hosts[]` (`user`, `score?`, `result?`)                          |
+| `battleScore`               | `battleId`, `reason`, `teams[]` (`hostUserId`, `score`, `topGifters[]`)                                                           |
+| `treasureChest`             | `chestId`, `status`, `sender`, `diamondCount`, `peopleCount`, `opensAt?`                                                          |
+| `poll`                      | `pollId`, `status`: `started` \| `updated` \| `ended`, `title`, `options[]` (`index`, `text`, `votes`), `endsAt?`, `endReason?`   |
 
 **Gift streaks:** streakable gifts (Rose and so on) fire repeatedly while a viewer holds the combo, with
 `streaking: true` and a rising `repeatCount`. The final event has `streaking: false`. Alerts and coin totals

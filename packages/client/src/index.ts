@@ -170,7 +170,8 @@ export class TikLive {
    * Subscribes to a message type. Returns a function that removes the handler.
    *
    * - An event type (`"chat"`, `"gift"`, `"like"`, `"follow"`, `"share"`, `"join"`,
-   *   `"subscribe"`, `"question"`, `"emote"`, `"viewers"`, `"streamEnd"`, `"chatDelete"`, `"goal"`) receives
+   *   `"subscribe"`, `"question"`, `"emote"`, `"viewers"`, `"streamEnd"`, `"chatDelete"`, `"goal"`,
+   *   `"battle"`, `"battleScore"`, `"treasureChest"`, `"poll"`) receives
    *   that event with its {@link EventMeta}.
    * - `"*"` receives every event.
    * - `"status"` receives each {@link SessionStatus} update (state, title, stats...).
@@ -332,7 +333,8 @@ export class TikLive {
   #emit(type: string, ...args: unknown[]): void {
     const set = this.#handlers.get(type);
     if (!set) return;
-    for (const handler of [...set]) {
+    // Copy first: a handler may subscribe or unsubscribe while we iterate.
+    for (const handler of Array.from(set)) {
       try {
         (handler as (...a: unknown[]) => void)(...args);
       } catch (err) {

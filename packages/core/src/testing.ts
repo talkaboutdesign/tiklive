@@ -119,7 +119,8 @@ export class FakeWebSocket implements Socket.WebSocketLike {
 
   #deliver(type: EventType, event: Socket.WebSocketEvent): void {
     const list = this.#listeners.get(type) ?? [];
-    for (const l of [...list]) {
+    // Copy first: once-listeners remove themselves while we iterate.
+    for (const l of list.slice()) {
       if (l.once) this.removeEventListener(type, l.listener);
       l.listener(event);
     }
@@ -229,6 +230,8 @@ const commonHeader = (msgId: string) => new ProtoWriter().varint(2, msgId).varin
 const batchFrame = (method: string, message: Uint8Array, msgId: string, logId: string): Uint8Array => {
   const batch = new ProtoWriter()
     .message(1, new ProtoWriter().string(1, method).bytes(2, message).varint(3, msgId))
+    .string(5, `ext-${logId}`) // internal_ext, echoed back in the ack
+    .varint(9, true) // need_ack
     .finish();
   return encodePushFrame({ logId, payloadType: "msg", payload: new Uint8Array(gzipSync(batch)) });
 };

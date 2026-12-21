@@ -44,7 +44,10 @@ export class TikTokWeb extends Context.Service<
     readonly getTtwid: (options?: {
       readonly refresh?: boolean;
     }) => Effect.Effect<string, TikTokRequestError>;
-    /** Looks up the user's current room and whether it's live. */
+    /**
+     * Looks up the user's current room and whether it's live. Uses the room API, and falls
+     * back to the public `/@user/live` page when the API fails or is rate limited.
+     */
     readonly getRoomStatus: (
       username: string,
     ) => Effect.Effect<RoomStatus, UserNotFound | TikTokRequestError>;
@@ -91,9 +94,9 @@ export const make = (options: TikTokWebOptions = {}) =>
         Option.isSome(cached) && !opts.refresh ? Effect.succeed(cached.value) : fetchTtwid,
       );
 
-    const getRoomStatus = (username: string) =>
+    /** The `api-live/user/room` JSON endpoint. Fast, but TikTok rate-limits it per IP. */
+    const roomFromApi = (uniqueId: string) =>
       Effect.gen(function* () {
-        const uniqueId = normalizeUsername(username);
         const params = new URLSearchParams({
           aid: "1988",
           app_name: "tiktok_web",
@@ -131,31 +134,52 @@ export const make = (options: TikTokWebOptions = {}) =>
         if (body?.statusCode) {
           return yield* requestError(`Room lookup failed: ${body.message ?? body.statusCode}`);
         }
-
         if (!body?.data?.user) {
           return yield* requestError("Room lookup returned no user data");
         }
-        const { user, liveRoom, stats } = body.data;
-        const startTime = liveRoom?.startTime ?? 0;
-        const hlsUrl = pickHlsUrl(liveRoom?.streamData?.pull_data?.stream_data);
-        return {
-          roomId: user.roomId ?? "",
-          // liveRoom.status: 2 = live, 4 = ended.
-          isLive: liveRoom?.status === 2 && !!user.roomId,
-          title: liveRoom?.title ?? "",
-          viewerCount: liveRoom?.liveRoomStats?.userCount ?? 0,
-          owner: {
-            userId: user.id ?? "",
-            uniqueId: user.uniqueId ?? uniqueId,
-            nickname: user.nickname ?? "",
-            profilePictureUrl: user.avatarThumb ?? "",
-            followerCount: stats?.followerCount ?? 0,
-          },
-          ...(startTime > 0 ? { streamStartedAt: startTime * 1000 } : {}),
-          ...(liveRoom?.coverUrl ? { coverUrl: liveRoom.coverUrl } : {}),
-          ...(hlsUrl ? { hlsUrl } : {}),
-        } satisfies RoomStatus;
+        return toRoomStatus(body.data, uniqueId);
       });
+
+    /**
+     * The public `/@user/live` page, which embeds the same room data as JSON. Used when the
+     * API is rate limited or unavailable, since the page is served on a separate limit.
+     */
+    const roomFromPage = (uniqueId: string) =>
+      Effect.gen(function* () {
+        const res = yield* client
+          .get(`https://www.tiktok.com/@${encodeURIComponent(uniqueId)}/live`, {
+            headers: headers({ Accept: "text/html" }),
+          })
+          .pipe(Effect.mapError((cause) => requestError(`Live page failed: ${cause.message}`)));
+        if (res.status < 200 || res.status >= 300) {
+          return yield* requestError(`Live page failed with HTTP ${res.status}`, {
+            status: res.status,
+            rateLimited: res.status === 429,
+          });
+        }
+        const html = yield* res.text.pipe(
+          Effect.mapError((cause) => requestError(`Live page failed: ${cause.message}`)),
+        );
+        const data = parseLivePage(html);
+        if (!data?.user) {
+          return yield* requestError("Live page had no room data (possibly a captcha or block page)", {
+            status: res.status,
+          });
+        }
+        return toRoomStatus(data, uniqueId);
+      });
+
+    const getRoomStatus = (username: string) => {
+      const uniqueId = normalizeUsername(username);
+      return roomFromApi(uniqueId).pipe(
+        Effect.catchTag("TikTokRequestError", (apiError) =>
+          roomFromPage(uniqueId).pipe(
+            // Report the API's error: it is the primary source and usually the more telling one.
+            Effect.catchTag("TikTokRequestError", () => Effect.fail(apiError)),
+          ),
+        ),
+      );
+    };
 
     const getGifts = () =>
       Effect.gen(function* () {
@@ -200,6 +224,50 @@ export const layerWith = (
 /** TikTokWeb using the runtime's global `fetch`. */
 export const layer = (options: TikTokWebOptions = {}): Layer.Layer<TikTokWeb> =>
   layerWith(options).pipe(Layer.provide(FetchHttpClient.layer));
+
+type RoomData = NonNullable<RoomApiResponse["data"]>;
+
+function toRoomStatus(data: RoomData, uniqueId: string): RoomStatus {
+  const { user, liveRoom, stats } = data;
+  const startTime = liveRoom?.startTime ?? 0;
+  const hlsUrl = pickHlsUrl(liveRoom?.streamData?.pull_data?.stream_data);
+  const roomId = user?.roomId || liveRoom?.roomId || "";
+  return {
+    roomId,
+    // liveRoom.status: 2 = live, 4 = ended.
+    isLive: liveRoom?.status === 2 && !!roomId,
+    title: liveRoom?.title ?? "",
+    viewerCount: liveRoom?.liveRoomStats?.userCount ?? 0,
+    owner: {
+      userId: user?.id ?? "",
+      uniqueId: user?.uniqueId ?? uniqueId,
+      nickname: user?.nickname ?? "",
+      profilePictureUrl: user?.avatarThumb ?? "",
+      followerCount: stats?.followerCount ?? 0,
+    },
+    ...(startTime > 0 ? { streamStartedAt: startTime * 1000 } : {}),
+    ...(liveRoom?.coverUrl ? { coverUrl: liveRoom.coverUrl } : {}),
+    ...(hlsUrl ? { hlsUrl } : {}),
+  };
+}
+
+const SIGI_STATE = /<script[^>]*\bid="SIGI_STATE"[^>]*>([\s\S]*?)<\/script>/;
+
+/**
+ * Room data embedded in a `/@user/live` page (`SIGI_STATE.LiveRoom.liveRoomUserInfo`),
+ * which has the same shape as the room API's `data`. Undefined when the page has none.
+ */
+export function parseLivePage(html: string): RoomData | undefined {
+  const json = SIGI_STATE.exec(html)?.[1];
+  if (!json) return undefined;
+  try {
+    const state = JSON.parse(json) as { LiveRoom?: { liveRoomUserInfo?: RoomData } } | null;
+    const info = state?.LiveRoom?.liveRoomUserInfo;
+    return info && typeof info === "object" ? info : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /** Maps the gift catalog response to `GiftInfo`, skipping entries without an id or name. */
 export const parseGiftList = (body: unknown): ReadonlyArray<GiftInfo> => {
@@ -249,6 +317,7 @@ interface RoomApiResponse {
     };
     stats?: { followerCount?: number };
     liveRoom?: {
+      roomId?: string;
       status?: number;
       title?: string;
       liveRoomStats?: { userCount?: number };

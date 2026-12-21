@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import { NodeWS } from "@effect/platform-node/NodeSocket";
+import * as NodeWS from "@effect/platform-node/NodeWS";
 import { once } from "node:events";
 import { BoundedWebSocket } from "./boundedWebSocket.ts";
 import { MAX_OUTGOING_BYTES } from "./limits.ts";

@@ -1,5 +1,5 @@
 /** Node's server sockets must not accumulate unlimited sends for a slow overlay. */
-import { NodeWS } from "@effect/platform-node/NodeSocket";
+import * as NodeWS from "@effect/platform-node/NodeWS";
 
 import { MAX_OUTGOING_BYTES } from "./limits.ts";
 
