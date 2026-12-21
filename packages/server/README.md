@@ -35,7 +35,7 @@ Before, these were `@tiklive/server` (now `tiklive`), `@tiklive/server/node` and
 - [README on GitHub](https://github.com/talkaboutdesign/tiklive#readme): overview, quick start, notes
 - [Run the server](https://github.com/talkaboutdesign/tiklive/blob/main/docs/user/server.md): CLI options, tokens, security, embedding
 - [Library](https://github.com/talkaboutdesign/tiklive/blob/main/docs/user/library.md): connector, client, contracts, testing, events
-- [Overlays](https://github.com/talkaboutdesign/tiklive/blob/main/docs/user/overlays.md) and [desktop app](https://github.com/talkaboutdesign/tiklive/blob/main/docs/user/desktop.md)
+- [Overlays](https://github.com/talkaboutdesign/tiklive/blob/main/docs/user/overlays.md)
 - [Wire protocol](https://github.com/talkaboutdesign/tiklive/blob/main/docs/PROTOCOL.md)
 
 Licensed under MIT.

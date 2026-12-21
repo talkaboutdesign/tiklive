@@ -80,65 +80,14 @@
 
           <section class="section" aria-labelledby="sec-sounds">
             <h2 class="section-title" id="sec-sounds">Sounds</h2>
-            <div class="group" id="sounds-browser" hidden>
+            <div class="group">
               <div class="row">
                 <div class="row-text">
                   <div class="row-title">Action sounds</div>
                   <div class="row-desc">
-                    The desktop app plays action sounds and speech. In a browser, the actions player in OBS
-                    plays them.
+                    The actions player overlay plays action sounds and speech. Add it to OBS as a browser
+                    source (see Overlays).
                   </div>
-                </div>
-              </div>
-            </div>
-            <div class="group" id="sounds-desktop" hidden>
-              <div class="row">
-                <div class="row-text">
-                  <div class="row-title" id="audio-label">App sound</div>
-                  <div class="row-desc">Plays action sounds and speech in the app.</div>
-                </div>
-                <div class="row-control">
-                  <button
-                    class="switch"
-                    id="audio-switch"
-                    type="button"
-                    role="switch"
-                    aria-checked="true"
-                    aria-labelledby="audio-label"
-                  ></button>
-                </div>
-              </div>
-              <div class="row">
-                <div class="row-text">
-                  <div class="row-title" id="volume-label">Volume</div>
-                  <div class="row-desc">How loud action sounds and speech are.</div>
-                </div>
-                <div class="row-control">
-                  <input
-                    class="range"
-                    id="audio-volume"
-                    type="range"
-                    min="0"
-                    max="100"
-                    step="1"
-                    aria-labelledby="volume-label"
-                  />
-                  <span
-                    class="tabular muted"
-                    id="audio-volume-value"
-                    style="min-width: 3.2em; text-align: right"
-                  ></span>
-                </div>
-              </div>
-              <div class="row">
-                <div class="row-text">
-                  <div class="row-title">Player</div>
-                  <div class="row-desc" id="player-desc">Waiting for the player…</div>
-                </div>
-                <div class="row-control">
-                  <span id="player-pill"></span>
-                  <button class="btn btn-small" type="button" id="player-skip" disabled>Skip</button>
-                  <button class="btn btn-small" type="button" id="player-clear" disabled>Clear</button>
                 </div>
               </div>
             </div>
@@ -173,30 +122,6 @@
                 </div>
                 <div class="row-control">
                   <span class="row-value" id="version">—</span>
-                </div>
-              </div>
-              <div class="row" id="channel-row" hidden>
-                <div class="row-text">
-                  <div class="row-title">Update channel</div>
-                  <div class="row-desc">
-                    Stable gets tested releases. Nightly gets every change as soon as it's merged, so it can
-                    have bugs.
-                  </div>
-                </div>
-                <div class="row-control">
-                  <div class="segmented" role="radiogroup" aria-label="Update channel">
-                    <label><input type="radio" name="channel" value="latest" /> Stable</label>
-                    <label><input type="radio" name="channel" value="nightly" /> Nightly</label>
-                  </div>
-                </div>
-              </div>
-              <div class="row" id="updates-row" hidden>
-                <div class="row-text">
-                  <div class="row-title">Updates</div>
-                  <div class="row-desc" id="update-text">Checking…</div>
-                </div>
-                <div class="row-control">
-                  <button class="btn btn-small" type="button" id="update-check">Check for updates</button>
                 </div>
               </div>
               <div class="row">
@@ -238,11 +163,6 @@
         onStatus,
         pill,
         onHello,
-        isDesktop,
-        onPlayer,
-        playerCommand,
-        onAppAudio,
-        setAppAudio,
         getTheme,
         setTheme,
         toast,
@@ -330,48 +250,6 @@
         $("status-pill").replaceChildren(pill(status ? status.state : "idle"));
       });
 
-      // ---- Sounds (desktop app only) ----
-      $("sounds-desktop").hidden = !isDesktop;
-      $("sounds-browser").hidden = isDesktop;
-      if (isDesktop) {
-        const audioSwitch = $("audio-switch");
-        const volume = $("audio-volume");
-        audioSwitch.addEventListener("click", () =>
-          setAppAudio({ enabled: audioSwitch.getAttribute("aria-checked") !== "true" }),
-        );
-        volume.addEventListener("input", () => setAppAudio({ volume: Number(volume.value) / 100 }));
-        onAppAudio((audio) => {
-          const percent = Math.round(audio.volume * 100);
-          audioSwitch.setAttribute("aria-checked", String(audio.enabled));
-          volume.value = String(percent);
-          $("audio-volume-value").textContent = `${percent}%`;
-        });
-
-        $("player-skip").addEventListener("click", () => playerCommand("skip"));
-        $("player-clear").addEventListener("click", () => playerCommand("clear"));
-        onPlayer((v) => {
-          const busy = !v.offline && Boolean(v.playing || v.queued > 0);
-          let text = "Idle. Nothing is queued.";
-          if (v.offline) text = "The sound player isn't responding.";
-          else if (busy) {
-            text = v.playing ? `▶ ${v.playing}` : `${v.queued} queued`;
-            if (v.playing && v.queued > 0) text += ` · ${v.queued} queued`;
-          }
-          $("player-desc").textContent = text;
-          $("player-pill").replaceChildren(
-            v.offline
-              ? el("span", { class: "pill idle" }, "Offline")
-              : el(
-                  "span",
-                  { class: v.connected ? "pill ok" : "pill idle" },
-                  v.connected ? "Connected" : "Offline",
-                ),
-          );
-          $("player-skip").disabled = v.offline || !v.playing;
-          $("player-clear").disabled = v.offline || !busy;
-        });
-      }
-
       // ---- Appearance ----
       const themes = document.querySelectorAll('input[name="theme"]');
       const showTheme = () => {
@@ -392,93 +270,12 @@
         $("version").textContent = hello.serverVersion;
       });
 
-      const dataDesc = $("data-desc");
-      if (isDesktop) {
-        const platform = window.tikliveDesktop.platform;
-        const path =
-          platform === "darwin"
-            ? "~/Library/Application Support/tiklive"
-            : platform === "win32"
-              ? "%APPDATA%\\tiklive"
-              : "~/.config/tiklive";
-        dataDesc.replaceChildren(el("span", { class: "mono" }, path));
-      } else {
-        dataDesc.replaceChildren(
-          el("span", { class: "mono" }, "~/.tiklive"),
-          " by default, or the folder passed to ",
-          el("span", { class: "mono" }, "--data-dir"),
-          ".",
-        );
-      }
-
-      if (isDesktop) {
-        const updates = window.tikliveDesktop.updates;
-        $("updates-row").hidden = false;
-
-        // Plain-language status for the Updates row.
-        const updateText = (s) => {
-          switch (s.status) {
-            case "disabled":
-              return s.message ?? "Updates are off in this build.";
-            case "checking":
-              return "Checking for updates…";
-            case "up-to-date":
-              return `tiklive ${s.currentVersion} is the latest version.`;
-            case "available":
-              return `Version ${s.availableVersion} is available. Use the Update button in the sidebar to install it.`;
-            case "downloading":
-              return `Downloading version ${s.availableVersion}… ${Math.round(s.downloadPercent ?? 0)}%`;
-            case "downloaded":
-              return `Version ${s.availableVersion} is ready. Restart to install it.`;
-            case "error":
-              return s.errorContext === "check"
-                ? `Couldn't check for updates: ${s.message ?? "unknown error"}`
-                : `The update failed: ${s.message ?? "unknown error"}`;
-            default:
-              return `tiklive ${s.currentVersion}. Not checked yet.`;
-          }
-        };
-        // Switching saves the channel and checks it right away. Not mid-download.
-        const channels = document.querySelectorAll('input[name="channel"]');
-        let changingChannel = false;
-        const renderUpdate = (s) => {
-          $("update-text").textContent = updateText(s);
-          $("update-check").disabled = ["checking", "downloading", "disabled"].includes(s.status);
-          for (const radio of channels) {
-            if (!changingChannel) radio.checked = radio.value === s.channel;
-            radio.disabled = changingChannel || s.status === "downloading";
-          }
-        };
-        $("update-check").addEventListener("click", () => updates.check());
-        for (const radio of channels) {
-          radio.addEventListener("change", async () => {
-            if (!radio.checked) return;
-            changingChannel = true;
-            for (const other of channels) other.disabled = true;
-            try {
-              await updates.setChannel(radio.value);
-              toast(radio.value === "nightly" ? "Following nightly builds" : "Following stable releases");
-            } catch {
-              toast("Couldn't change the update channel. Try again.", { error: true });
-            } finally {
-              changingChannel = false;
-              renderUpdate(await updates.getState());
-            }
-          });
-        }
-        $("channel-row").hidden = false;
-        let pushed = false;
-        updates.onState((s) => {
-          pushed = true;
-          renderUpdate(s);
-        });
-        updates
-          .getState()
-          .then((s) => {
-            if (!pushed) renderUpdate(s);
-          })
-          .catch(() => {});
-      }
+      $("data-desc").replaceChildren(
+        el("span", { class: "mono" }, "~/.tiklive"),
+        " by default, or the folder passed to ",
+        el("span", { class: "mono" }, "--data-dir"),
+        ".",
+      );
     </script>
   </body>
 </html>

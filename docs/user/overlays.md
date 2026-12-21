@@ -10,7 +10,7 @@ Every overlay takes `username` (required, unless you use `demo`) and `token` (on
 
 ## Set up OBS
 
-1. Run tiklive, with the desktop app or `npx tiklive`.
+1. Run tiklive with `npx tiklive` (or `bunx tiklive`).
 2. In OBS, add a **Browser Source** and paste an overlay URL. Copy it from the Overlays page, or write it by hand,
    for example `http://127.0.0.1:8080/overlays/chat.html?username=yourname`.
 3. Set the source size to something like 1920×1080. Tick **Shutdown source when not visible** if you don't
@@ -150,13 +150,8 @@ Plays the actions you set up on the Actions page: sounds, images, GIFs and video
 switches. Each action runs its steps together. Actions play one at a time, in the order they fired. See
 [actions.md](./actions.md) for setting up actions.
 
-The player depends on how you run tiklive:
-
-- **Desktop app:** the app plays sounds and speech itself, through the computer's audio. The link on the Actions
-  page leaves them out (`sounds=0&speech=0`), so the player in OBS shows pictures, GIFs, videos and scene switches
-  only. Sounds and speech don't need anything set up in OBS.
-- **Command-line server (`npx tiklive`):** there's no app to play them, so the player in OBS plays everything.
-  Tick **Control audio via OBS** for its sounds and speech.
+The player in OBS plays everything: sounds, speech, pictures, GIFs, videos and scene switches. Tick **Control audio
+via OBS** for its sounds and speech.
 
 | Param      | Default | Meaning                                                 |
 | ---------- | ------- | ------------------------------------------------------- |
@@ -172,18 +167,13 @@ The player depends on how you run tiklive:
 
 Example: `/overlays/actions.html?username=yourname&speech=0&volume=0.8`
 
-In the desktop app, the Actions player's URL on the Overlays page is the same URL with `&sounds=0&speech=0`
-added. Tick **OBS plays sounds and speech too** there if you want OBS to play them instead, and turn off app sound in
-the app's sidebar so they don't play twice.
-
 OBS setup tips:
 
 - Set the Browser Source size to 1920×1080. Media appears in the middle of the frame.
-- Command-line server only: tick **Control audio via OBS** so sounds and speech go through OBS's mixer, where you
-  can adjust their levels. Skip this with the desktop app, which plays them itself.
+- Tick **Control audio via OBS** so sounds and speech go through OBS's mixer, where you can adjust their levels.
 - For scene switches, set **Page permissions** to **Advanced access to OBS**. Without it, the player skips scene
   steps and logs a warning.
-- Command-line server only: if speech is silent in OBS, open the player in a normal browser tab with
+- If speech is silent in OBS, open the player in a normal browser tab with
   `&visuals=0&obs=0` and capture that audio instead.
 
 In a normal browser tab, the browser may block sound until you click the page. A **Click to enable sound** button
@@ -197,9 +187,31 @@ you go live. To switch to another username, use **Settings** in the sidebar.
 
 The dashboard is a live view of your room: your status and totals at the top, your chat with filters (followers,
 friends, minimum follower count, hidden words), highlighted gifts and subscriptions, a gifts column with your top
-gifters, and an optional video preview. Likes, joins and other events stay out of it. See
-[desktop.md](./desktop.md#dashboard) for the details. The overlay URLs and their options are on the
-[Overlays page](#overlays-page).
+gifters, and an optional video preview. Likes, joins and other events stay out of it. The overlay URLs and their
+options are on the [Overlays page](#overlays-page).
+
+It shows who's live and the room's numbers at the top,
+your chat in the middle, and gifts on the right. Likes, joins and other noise stay out of it.
+
+- **Filters** (above the chat): show everyone, only followers, or only friends (people you follow back). The
+  Filters button opens the rest: hide strangers with fewer than a set number of followers, hide messages with
+  certain words, show gifts and follows in the chat, and the Silenced list. Moderators and your own messages always show. Gifts and new subscribers stand out in the chat, and
+  follows can be turned on.
+- **Gifts** (right column): the latest gifts, newest first, your top gifters, and the coins so far. Big gifts are
+  highlighted.
+- **Goal** (top of the right column): the streamer's latest LIVE goal, with progress bars and the top three
+  contributors. It appears once a goal arrives during the session, and stays hidden until then.
+- **Gifter levels**: chat rows show a viewer's gifter level as a small "Lv 36" badge, when TikTok sends it. Level 30
+  and up stands out.
+- **Resize the right column** by dragging its left edge. Double-click the edge to reset it. With the keyboard, tab to
+  the edge and use the arrow keys. The width is remembered.
+- **Silence** (the eye button on a message): hides that person in tiklive only. They can still chat on TikTok, and
+  everyone else still sees their messages. Undo it from the Silenced list under Filters.
+- **Preview** (the video button, top right): plays your stream the way viewers see it, a few seconds behind. It's
+  muted until you turn the sound on.
+
+tiklive doesn't log in to TikTok, so it can't delete comments or block people. Do that in TikTok LIVE Studio or the
+TikTok app, or ask a moderator.
 
 **Send test event** sends a fake event to every overlay connected to your username. It's enabled once connected.
 

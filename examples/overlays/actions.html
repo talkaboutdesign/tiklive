@@ -972,7 +972,6 @@
         el,
         getUsername,
         img,
-        isDesktop,
         mountShell,
         onUsernameChange,
         safeUrl,
@@ -3402,10 +3401,6 @@
 
       // ---- wiring and start ----
 
-      if (isDesktop) {
-        $("feed-empty").textContent =
-          "Fired actions show up here. This page doesn't play them. The desktop app plays sounds and speech, and the player in OBS shows pictures and videos.";
-      }
       $("overlays-link").href = withToken("/overlays.html#actions");
       $("gate-link").href = withToken("/");
 

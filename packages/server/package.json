@@ -73,7 +73,7 @@
     "access": "public"
   },
   "scripts": {
-    "typecheck": "bun ../../scripts/embed-assets.ts --ensure && tsc --noEmit -p .",
+    "typecheck": "tsc --noEmit -p .",
     "test": "vp test run",
     "dev": "bun --conditions=@tiklive/source --watch src/bin.ts",
     "build": "test -f ../client/dist/tiklive.js || { echo 'Build @tiklive/client first (bun run build at the repo root)'; exit 1; }; vp pack && cp ../client/dist/tiklive.js dist/tiklive.js && rm -rf dist/overlays && cp -R ../../examples/overlays dist/overlays && rm dist/overlays/package.json",

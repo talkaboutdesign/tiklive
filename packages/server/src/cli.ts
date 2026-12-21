@@ -1,7 +1,6 @@
 /**
- * Command-line parsing shared by the `tiklive` bin (bin.ts) and the standalone
- * executable (standalone.ts). Prints help or the version and exits, or returns
- * the server options to run.
+ * Command-line parsing for the `tiklive` bin (bin.ts). Prints help or the version
+ * and exits, or returns the server options to run.
  */
 import { normalizeUsername } from "@tiklive/contracts";
 import { homedir } from "node:os";
@@ -15,8 +14,6 @@ export interface CliConfig {
   readonly clientBundle?: string;
   /** Directory served when `--static` is not given. */
   readonly defaultStaticDir?: string;
-  /** Files embedded in the program, served when `--static` is not given. */
-  readonly assets?: ReadonlyMap<string, Uint8Array>;
   /** Extra lines appended to `--help`. */
   readonly helpFooter?: string;
 }
@@ -108,7 +105,6 @@ Clients connect to ws://HOST:PORT/ws. Use the username "demo" for fake events.${
     ...(values["allow-origin"] ? { allowedOrigins: values["allow-origin"] } : {}),
     ...(staticDir ? { staticDir } : {}),
     ...(config.clientBundle ? { clientBundle: config.clientBundle } : {}),
-    ...(config.assets ? { assets: config.assets } : {}),
     ...(values["log-requests"] ? { logRequests: true } : {}),
     dataDir: values["data-dir"] ?? process.env.TIKLIVE_DATA_DIR ?? join(homedir(), ".tiklive"),
     sessions: { watch },

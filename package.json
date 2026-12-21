@@ -4,8 +4,7 @@
   "workspaces": {
     "packages": [
       "packages/*",
-      "examples/*",
-      "apps/*"
+      "examples/*"
     ],
     "catalog": {
       "@effect/platform-bun": "4.2.1",
@@ -20,7 +19,6 @@
   },
   "type": "module",
   "scripts": {
-    "desktop:dev": "bun run --filter @tiklive/client build && bun run --filter @tiklive/desktop dev",
     "dev": "bun run --filter @tiklive/client build && bun --conditions=@tiklive/source --watch packages/server/src/bin.ts --static examples/overlays",
     "start": "bun run --filter @tiklive/client build && bun --conditions=@tiklive/source packages/server/src/bin.ts --static examples/overlays",
     "build": "bun run --filter './packages/*' build",
@@ -32,8 +30,7 @@
     "check": "vp check && bun run typecheck",
     "changeset": "changeset",
     "version-packages": "changeset version && bun install --lockfile-only",
-    "release": "bun scripts/release.ts",
-    "build:binaries": "bun scripts/build-binaries.ts"
+    "release": "bun scripts/release.ts"
   },
   "devDependencies": {
     "@changesets/changelog-github": "^1.0.1",

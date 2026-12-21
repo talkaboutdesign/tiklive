@@ -14,16 +14,10 @@ export default defineConfig({
     },
   },
   test: {
-    include: ["packages/*/src/**/*.test.ts", "apps/*/src/**/*.test.ts"],
+    include: ["packages/*/src/**/*.test.ts"],
   },
   lint: {
-    ignorePatterns: [
-      ".repos/**",
-      "**/dist/**",
-      "**/dist-electron/**",
-      "**/release/**",
-      "examples/overlays/vendor/**",
-    ],
+    ignorePatterns: [".repos/**", "**/dist/**", "**/release/**", "examples/overlays/vendor/**"],
     options: {
       reportUnusedDisableDirectives: "error",
     },
@@ -34,7 +28,6 @@ export default defineConfig({
       // Written by changesets.
       "**/CHANGELOG.md",
       "**/dist/**",
-      "**/dist-electron/**",
       "**/release/**",
       "examples/overlays/vendor/**",
     ],

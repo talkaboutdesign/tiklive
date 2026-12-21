@@ -4,7 +4,7 @@
  *
  * Layout
  *   .app                  grid: [#sidebar 272px] [#main]. Full height.
- *   #sidebar              brand, account, nav, spacer, desktop-only mini player and update button.
+ *   #sidebar              brand, account, nav, spacer.
  *   #main                 scrolls. Holds #page-header (sticky) and .page (centered content).
  *   .page-header          breadcrumb (.crumbs) on the left, actions (.page-actions) on the right.
  *   .page                 centered, max-width 920px.
@@ -31,9 +31,6 @@
  *   :root carries the light tokens. Dark tokens apply when html[data-theme="dark"], or when the
  *   theme is "system" (or unset) and the OS prefers dark. The inline script in the page head sets
  *   data-theme before this file loads, so there is no flash.
- *
- * Desktop (macOS): html.desktop-mac pads the sidebar top for the traffic lights, and the sidebar
- *   top area and page header are drag regions. Interactive elements are no-drag.
  */
 
 /* ---------- Tokens: light (default) ---------- */
@@ -381,50 +378,6 @@ a.profile-link:hover {
 .sb-spacer {
   flex: 1 0 16px;
 }
-.player {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-top: 12px;
-  padding: 12px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  font-size: 13px;
-}
-.player-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-.player-row .range {
-  flex: 1;
-  min-width: 0;
-}
-.player-now {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-.player-now-text {
-  min-width: 0;
-  overflow: hidden;
-  font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.player-now-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 4px;
-}
-.update {
-  width: 100%;
-  height: 34px;
-  margin-top: 10px;
-}
 .btn.menu-button {
   display: none;
 }
@@ -463,22 +416,6 @@ a.profile-link:hover {
   .page {
     padding: 8px 20px 96px;
   }
-}
-
-/* macOS app window (hiddenInset title bar): the sidebar's top area holds the traffic lights */
-.desktop-mac .sb-top {
-  padding-top: 44px;
-  -webkit-app-region: drag;
-}
-.desktop-mac .page-header {
-  -webkit-app-region: drag;
-}
-.desktop-mac a,
-.desktop-mac button,
-.desktop-mac input,
-.desktop-mac select,
-.desktop-mac label {
-  -webkit-app-region: no-drag;
 }
 
 /* ---------- Typography helpers ---------- */

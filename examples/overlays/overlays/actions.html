@@ -7,8 +7,6 @@
            &volume=1 (master volume, 0 to 1)  &queue=20 (max waiting actions)
            &gap=300 (milliseconds between actions)  &debug=1 (status line)
            &token=… if the server requires one
-  app=1 is the desktop app's hidden player (internal): no visible UI. It takes its username and sound
-  settings from the app's dashboard (localStorage), and controls it on the "tiklive-player" channel.
 -->
 <html>
   <head>
@@ -123,8 +121,6 @@
       const masterVolume = clamp01(numParam("volume", 1));
       const maxQueue = Math.max(1, Math.floor(numParam("queue", 20)));
       const gapMs = Math.max(0, numParam("gap", 300));
-      const appMode = params.get("app") === "1";
-      const urlName = params.get("username");
 
       const ACTION_CAP_MS = 60_000;
       const SOUND_CAP_MS = 30_000;
@@ -134,11 +130,6 @@
       const VIDEO_EXT = /\.(mp4|webm)$/i;
       const OBS_HINT =
         "Scene switching needs OBS: set this browser source's Page permissions to 'Advanced access to OBS'.";
-      // App mode only: the dashboard saves the username and the sound settings here, and sends controls.
-      const USERNAME_KEY = "tiklive.username";
-      const APP_AUDIO_KEY = "tiklive.appAudio";
-      const CHANNEL = "tiklive-player";
-      const USERNAME = /^[a-z0-9._]{1,32}$/;
 
       // Which step kinds this instance plays.
       const playable = {
@@ -154,46 +145,17 @@
       const debugLine = document.getElementById("debug");
       debugLine.hidden = params.get("debug") !== "1";
 
-      // Desktop app settings. Only app mode reads them; a missing or invalid value uses the default.
-      let appAudio = { enabled: true, volume: 1 };
-      function readAppAudio() {
-        try {
-          const saved = JSON.parse(localStorage.getItem(APP_AUDIO_KEY) ?? "null");
-          return {
-            enabled: typeof saved?.enabled === "boolean" ? saved.enabled : true,
-            volume: Number.isFinite(saved?.volume) ? clamp01(saved.volume) : 1,
-          };
-        } catch {
-          return { enabled: true, volume: 1 };
-        }
-      }
-      function savedUsername() {
-        try {
-          const saved = localStorage.getItem(USERNAME_KEY) ?? "";
-          return USERNAME.test(saved) ? saved : null;
-        } catch {
-          return null;
-        }
-      }
-
       let connection = "idle"; // idle, connecting, connected or disconnected
       let lastError = "";
       let pumping = false; // the queue loop is running
       let current = null; // { action, controller } for the action playing now
-      // The rule name shown as "playing". It stays through the gap between two actions, so the
-      // dashboard doesn't flicker, and clears when the queue runs dry.
-      let nowPlaying = null;
       let unlockOffered = false;
       const queue = [];
-      // Sound and video elements playing now, with their step volume, so a volume change applies at once.
-      const playingMedia = new Map();
       const warned = new Set();
       let live = null; // the current TikLive connection
-      let liveName = null; // app mode: the username to play (null when none is saved)
-      let channel = null; // app mode: the control channel
 
       const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-      const level = (volume) => clamp01((volume ?? 1) * masterVolume * appAudio.volume);
+      const level = (volume) => clamp01((volume ?? 1) * masterVolume);
       const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
       // Only same-origin /media/ paths and http(s) URLs may play. Anything else is skipped.
@@ -224,21 +186,8 @@
         debugLine.textContent = `${connection} · queued ${queue.length}${state} · last error: ${lastError || "none"}`;
       }
 
-      // App mode: tells the dashboard what the player is doing. Sent on every change.
-      function postStatus() {
-        channel?.postMessage({
-          type: "status",
-          connected: connection === "connected",
-          username: liveName,
-          enabled: appAudio.enabled,
-          playing: nowPlaying,
-          queued: queue.length,
-        });
-      }
-
       function refresh() {
         updateDebug();
-        postStatus();
       }
 
       function reportError(message) {
@@ -246,10 +195,9 @@
         updateDebug();
       }
 
-      // Browsers block sound until the page gets a click. Inside OBS this never shows, and the app
-      // allows sound without a click, so it never shows there either.
+      // Browsers block sound until the page gets a click. Inside OBS this never shows.
       function offerUnlock() {
-        if (unlockOffered || appMode || window.obsstudio) return;
+        if (unlockOffered || window.obsstudio) return;
         unlockOffered = true;
         const button = document.createElement("button");
         button.id = "unlock";
@@ -290,7 +238,6 @@
         if (!url) return finish();
         const audio = new Audio(url);
         audio.volume = level(step.volume);
-        playingMedia.set(audio, step.volume);
         const timer = setTimeout(finish, SOUND_CAP_MS);
         audio.addEventListener("ended", finish);
         audio.addEventListener("error", finish);
@@ -301,7 +248,6 @@
         });
         return () => {
           clearTimeout(timer);
-          playingMedia.delete(audio);
           audio.pause();
           audio.removeAttribute("src");
           audio.load();
@@ -328,7 +274,6 @@
           media.playsInline = true;
           media.autoplay = true;
           media.volume = level(step.volume);
-          playingMedia.set(media, step.volume);
           media.addEventListener("ended", finish);
           media.addEventListener("error", finish);
           media.src = url;
@@ -355,7 +300,6 @@
         return () => {
           clearTimeout(timer);
           if (isVideo) {
-            playingMedia.delete(media);
             media.pause();
             media.removeAttribute("src");
             media.load();
@@ -464,7 +408,6 @@
       async function playAction(action) {
         const controller = new AbortController();
         current = { action, controller };
-        nowPlaying = action?.ruleName ?? null;
         refresh();
         const steps = Array.isArray(action?.steps) ? action.steps : [];
         const blocking = [];
@@ -492,15 +435,6 @@
         }
       }
 
-      // Stops the action that's playing. The queue moves on after the normal gap.
-      const skipCurrent = () => current?.controller.abort();
-      // Drops everything waiting and stops the current action.
-      function clearQueue() {
-        queue.length = 0;
-        skipCurrent();
-        refresh();
-      }
-
       async function pump() {
         pumping = true;
         while (queue.length) {
@@ -513,13 +447,10 @@
           if (queue.length) await sleep(gapMs);
         }
         pumping = false;
-        nowPlaying = null;
         refresh();
       }
 
       function enqueue(action) {
-        // Desktop app: sounds turned off on the dashboard, so drop the action.
-        if (!appAudio.enabled) return;
         if (queue.length >= maxQueue) {
           console.warn(
             `tiklive actions: queue is full (${maxQueue}), dropped "${action?.ruleName ?? "action"}"`,
@@ -533,10 +464,10 @@
 
       // Opens the connection for a streamer. Only one is open at a time, and events from a replaced
       // connection are ignored.
-      function connect(username) {
+      function connect() {
         live?.close();
         connection = "connecting";
-        const client = new TikLive({ username, events: [], actions: true });
+        const client = new TikLive({ events: [], actions: true });
         live = client;
         client.on("open", () => {
           if (client !== live) return;
@@ -557,46 +488,7 @@
         refresh();
       }
 
-      // App mode without ?username=: play whichever streamer the dashboard saved.
-      function followSavedName() {
-        const name = savedUsername();
-        if (name === liveName) return;
-        liveName = name;
-        live?.close();
-        live = null;
-        clearQueue();
-        if (name) connect(name);
-        else {
-          connection = "idle";
-          refresh();
-        }
-      }
-
-      // Applies the dashboard's sound settings now. Speech that has already started can't change volume.
-      function applyAppAudio() {
-        appAudio = readAppAudio();
-        if (!appAudio.enabled) clearQueue();
-        for (const [media, stepVolume] of playingMedia) media.volume = level(stepVolume);
-        refresh();
-      }
-
-      if (appMode) {
-        appAudio = readAppAudio();
-        liveName = urlName || savedUsername();
-        channel = new BroadcastChannel(CHANNEL);
-        channel.addEventListener("message", (event) => {
-          const type = event.data?.type;
-          if (type === "skip") skipCurrent();
-          else if (type === "clear") clearQueue();
-          else if (type === "status?") postStatus();
-        });
-        window.addEventListener("storage", (event) => {
-          if (event.key === null || event.key === APP_AUDIO_KEY) applyAppAudio();
-          if ((event.key === null || event.key === USERNAME_KEY) && !urlName) followSavedName();
-        });
-      }
-      if (!appMode || liveName) connect(liveName);
-      else refresh();
+      connect();
     </script>
   </body>
 </html>

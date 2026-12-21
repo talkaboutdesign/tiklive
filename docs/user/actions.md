@@ -13,13 +13,10 @@ The player's URL and setup steps are on the **Overlays** page, in the **Actions 
 **Overlays**, or `/overlays.html#actions`). In short:
 
 1. In OBS, add a **Browser Source** and paste the URL. Set the size to 1920×1080.
-2. With the command line, tick **Control audio via OBS**, so sounds and speech go through OBS's mixer. Leave it off
-   in the desktop app, which plays sounds and speech itself; its URL leaves them out.
+2. Tick **Control audio via OBS**, so sounds and speech go through OBS's mixer.
 3. For scene switching, set the source's **Page permissions** to **Advanced access to OBS**.
 
-The player is invisible until an action plays. In the desktop app, the sidebar has the sound controls: a switch to
-turn sounds and speech on or off, a volume slider, what's playing and how many are waiting, and **Skip** and
-**Clear**. The line under **Actions** on this page links to the player's setup on the
+The player is invisible until an action plays. The line under **Actions** on this page links to the player's setup on the
 [Overlays](./overlays.md) page.
 
 ## 2. Create an action
@@ -221,19 +218,16 @@ right username.
 
 ## Text-to-speech
 
-Speech depends on the voices and speech engine of the computer that plays it: the desktop app's computer, or the
-one running OBS with the command-line server. With the command line, if speech is silent in OBS, open the player in
+Speech depends on the voices and speech engine of the computer running OBS. If speech is silent in OBS, open the player in
 a normal browser tab with `&visuals=0&obs=0` added to its URL, for example
 `http://127.0.0.1:8080/overlays/actions.html?username=yourname&visuals=0&obs=0`. If speech plays in that tab, the
 problem is OBS's audio or browser source, not tiklive.
 
 ## Where rules and uploads are stored
 
-- **Desktop app.** Rules are kept in the app's data folder, and uploaded sounds and media in its `media` folder:
-  `~/Library/Application Support/tiklive/media` on macOS, and `%APPDATA%\tiklive\media` on Windows.
-- **Command line.** They're kept in `~/.tiklive`, or in the folder you give with `--data-dir <dir>` (or the
-  `TIKLIVE_DATA_DIR` environment variable). Uploads and sounds go in its `media` folder. See
-  [Run the server](./server.md).
+They're kept in `~/.tiklive`, or in the folder you give with `--data-dir <dir>` (or the
+`TIKLIVE_DATA_DIR` environment variable). Uploads and sounds go in its `media` folder. See
+[Run the server](./server.md).
 
 Uploads need a data folder. Without one, the server turns uploads off and the library says so.
 
@@ -247,8 +241,8 @@ copies a result into your library.
 
 On the Media page, click **New sound**, then record up to 30 seconds from your microphone. Drag the Start and End
 sliders to trim it, play it back, name it and save. It's saved as a WAV file and shows up with your other sounds in
-Actions. The first time, the desktop app asks for microphone access. If you said no, turn it on in System Settings
-→ Privacy & Security → Microphone (macOS), or Settings → Privacy → Microphone (Windows).
+Actions. The first time, the browser asks for microphone access. If you said no, allow it in the browser's site
+settings for the tiklive page.
 
 ## Limits
 

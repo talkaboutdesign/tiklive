@@ -7,7 +7,6 @@
 - [Actions](./user/actions.md): rules that play sounds, show media and speak when something happens
 - [Viewer points](./user/points.md): loyalty points for chat, gifts, likes and follows, with a leaderboard
 - [Library](./user/library.md): connector, client, contracts, testing fakes, events
-- [Desktop app](./user/desktop.md): install, updates, first launch
 - [Wire protocol](./PROTOCOL.md): WebSocket messages, REST endpoints, event types
 
 ---

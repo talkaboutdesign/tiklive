@@ -226,7 +226,6 @@
         token,
         getUsername,
         onUsernameChange,
-        isDesktop,
         safeUrl,
         withToken,
       } from "/app/shell.js";
@@ -719,14 +718,6 @@
                       ),
                     ),
                 },
-                {
-                  kind: "switch",
-                  key: "obsSound",
-                  title: "OBS plays sounds and speech too",
-                  desc: "The app already plays sounds and speech. Turn this on only if app sound is off.",
-                  def: false,
-                  when: () => isDesktop,
-                },
               ],
             },
             {
@@ -755,13 +746,7 @@
                             {},
                             "To switch scenes, set Page permissions to Advanced access to OBS. Without it, scene steps are skipped.",
                           ),
-                          isDesktop
-                            ? null
-                            : el(
-                                "li",
-                                {},
-                                "In a browser setup, tick Control audio via OBS so sounds and speech go through OBS.",
-                              ),
+                          el("li", {}, "Tick Control audio via OBS so sounds and speech go through OBS."),
                         ),
                       ),
                     ),
@@ -769,9 +754,9 @@
               ],
             },
           ],
-          // Sounds and speech stay out of the link when the app plays them. Previews always stay silent.
-          extra: (values, { preview }) =>
-            preview || (isDesktop && !values.obsSound)
+          // Previews always stay silent.
+          extra: (_values, { preview }) =>
+            preview
               ? [
                   ["sounds", "0"],
                   ["speech", "0"],
