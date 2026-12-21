@@ -8,7 +8,7 @@ the code relies on (no signing services, dependency-free client, protocol change
 
 ## Setup
 
-You need [Bun](https://bun.sh) 1.4.3 or newer. The version is pinned in `package.json`.
+You need [Bun](https://bun.sh) 1.4.4 or newer. The version is pinned in `package.json`.
 
 ```sh
 git clone https://github.com/talkaboutdesign/tiklive

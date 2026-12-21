@@ -39,7 +39,7 @@ Dependency direction: `contracts` ← `core` ← `server` ← `desktop`. `contra
 
 ## Commands
 
-Bun 1.4.3 (pinned in `package.json` `packageManager`). Use `bun`, not `npm`, `pnpm`, or `yarn`.
+Bun 1.4.4 (pinned in `package.json` `packageManager`). Use `bun`, not `npm`, `pnpm`, or `yarn`.
 
 | Command                        | What it does                                                                                |
 | ------------------------------ | ------------------------------------------------------------------------------------------- |
@@ -75,7 +75,7 @@ Test files are `packages/*/src/**/*.test.ts` (see `vite.config.ts`).
 
 ## Effect 4 conventions
 
-The Effect packages are at **4.0.2** (`effect`, `@effect/platform-bun`, `@effect/platform-node`,
+The Effect packages are at **4.2.1** (`effect`, `@effect/platform-bun`, `@effect/platform-node`,
 `@effect/vitest`), pinned in the root `workspaces.catalog`. Add or upgrade dependencies through the catalog,
 not with a version in one package.
 
@@ -139,7 +139,7 @@ Patterns used here:
 
 ## Gotchas
 
-- **`patches/@effect%2Fvitest@4.0.2.patch`** rewires `@effect/vitest` to re-export `vite-plus/test` instead of
+- **`patches/@effect%2Fvitest@4.2.1.patch`** rewires `@effect/vitest` to re-export `vite-plus/test` instead of
   `vitest`. Keep it. If you bump `@effect/vitest`, re-check the patch against the new version.
 - **`minimumReleaseAge` in `bunfig.toml`** (3 days) blocks very new package versions as a supply-chain guard.
   Don't disable it. If an install fails on a new version, wait, or pin the older one.

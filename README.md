@@ -134,7 +134,7 @@ Start at [docs/README.md](docs/README.md).
 
 ## Building from source
 
-Requires [Bun](https://bun.sh) 1.4.3, pinned in `package.json`.
+Requires [Bun](https://bun.sh) 1.4.4, pinned in `package.json`.
 
 ```sh
 bun install

@@ -8,14 +8,14 @@
       "apps/*"
     ],
     "catalog": {
-      "@effect/platform-bun": "4.0.2",
-      "@effect/platform-node": "4.0.2",
-      "@effect/vitest": "4.0.2",
-      "@types/bun": "1.4.2",
-      "@types/node": "26.6.4",
-      "effect": "4.0.2",
-      "typescript": "7.0.2",
-      "vite-plus": "1.1.0"
+      "@effect/platform-bun": "4.2.1",
+      "@effect/platform-node": "4.2.1",
+      "@effect/vitest": "4.2.1",
+      "@types/bun": "1.4.5",
+      "@types/node": "26.6.12",
+      "effect": "4.2.1",
+      "typescript": "7.1.2",
+      "vite-plus": "1.11.0"
     }
   },
   "type": "module",
@@ -37,7 +37,7 @@
   },
   "devDependencies": {
     "@changesets/changelog-github": "^1.0.1",
-    "@changesets/cli": "^3.0.3",
+    "@changesets/cli": "^3.2.0",
     "@effect/vitest": "catalog:",
     "@types/bun": "catalog:",
     "@types/node": "catalog:",
@@ -47,8 +47,8 @@
   "engines": {
     "bun": ">=1.4.0"
   },
-  "packageManager": "bun@1.4.3",
+  "packageManager": "bun@1.4.4",
   "patchedDependencies": {
-    "@effect/vitest@4.0.2": "patches/@effect%2Fvitest@4.0.2.patch"
+    "@effect/vitest@4.2.1": "patches/@effect%2Fvitest@4.2.1.patch"
   }
 }

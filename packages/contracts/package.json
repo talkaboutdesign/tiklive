@@ -28,6 +28,6 @@
     "effect": "catalog:"
   },
   "peerDependencies": {
-    "effect": "^4.0.2"
+    "effect": "^4.2.1"
   }
 }

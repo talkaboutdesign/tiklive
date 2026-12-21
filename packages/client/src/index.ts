@@ -332,7 +332,8 @@ export class TikLive {
   #emit(type: string, ...args: unknown[]): void {
     const set = this.#handlers.get(type);
     if (!set) return;
-    for (const handler of [...set]) {
+    // Copy first: a handler may subscribe or unsubscribe while we iterate.
+    for (const handler of Array.from(set)) {
       try {
         (handler as (...a: unknown[]) => void)(...args);
       } catch (err) {

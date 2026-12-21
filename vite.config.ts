@@ -31,6 +31,8 @@ export default defineConfig({
   fmt: {
     ignorePatterns: [
       ".repos/**",
+      // Written by changesets.
+      "**/CHANGELOG.md",
       "**/dist/**",
       "**/dist-electron/**",
       "**/release/**",

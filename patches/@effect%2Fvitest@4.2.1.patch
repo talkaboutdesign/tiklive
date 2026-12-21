@@ -1,5 +1,5 @@
 diff --git a/dist/index.d.ts b/dist/index.d.ts
-index 845cb4ced32bae844be9750f5ff390f8b15077eb..24ede42dac1350e679a03014866c3bae8d7463a3 100644
+index 0db951b23f21c8e28c69451ee46dc79ef46605f5..d6b6a6b4b6be52d5d6cf6bb5baecbc02a9d8e97e 100644
 --- a/dist/index.d.ts
 +++ b/dist/index.d.ts
 @@ -10,14 +10,14 @@ import type * as Effect from "effect/Effect";
@@ -20,7 +20,7 @@ index 845cb4ced32bae844be9750f5ff390f8b15077eb..24ede42dac1350e679a03014866c3bae
   * Vitest test API without additional fixtures.
   *
 diff --git a/dist/index.js b/dist/index.js
-index 178cc744c116d36f55bbb0263af9a2ea42f0294e..928929641624054366e742431423b738971992e8 100644
+index d10d1e739846d58868a459494168d0233620ef9f..6839558b597dc1467b04a4215835d0675ad9ff08 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -5,7 +5,7 @@ import * as internal from "./internal/internal.js";
@@ -33,18 +33,18 @@ index 178cc744c116d36f55bbb0263af9a2ea42f0294e..928929641624054366e742431423b738
   * Invokes the Effect Vitest equality-tester registration hook.
   *
 diff --git a/dist/internal/internal.js b/dist/internal/internal.js
-index 7138319bb00fb82572338e74ddc8947aa7c2967e..4092c672a46fcfb8b464aec0df425706dc32ada7 100644
+index 84bf8452b84415ee71655bd942e1c9be55ff349c..6a1553dba42eeca921ebbc011abe027d66042871 100644
 --- a/dist/internal/internal.js
 +++ b/dist/internal/internal.js
-@@ -12,7 +12,7 @@ import * as Schedule from "effect/Schedule";
+@@ -13,7 +13,7 @@ import * as Schedule from "effect/Schedule";
  import * as Scope from "effect/Scope";
  import * as TestClock from "effect/testing/TestClock";
  import * as TestConsole from "effect/testing/TestConsole";
 -import * as V from "vitest";
 +import * as V from "vite-plus/test";
  const getCurrentSuite = V.TestRunner.getCurrentSuite;
- const runPromise = /*#__PURE__*/Effect.fnUntraced(function* (effect, _ctx) {
-   const exit = yield* Effect.exit(effect);
+ const runPromise = (effect, ctx) => Effect.runPromise(
+ // Only the test is interruptible: once the signal aborts, the fiber stops
 diff --git a/dist/utils.js b/dist/utils.js
 index b97edbe54c33fc5dd343ff902414a1199c2664b5..7dfd64ae44ea8f62fc55f6bb4bd58120a16837d8 100644
 --- a/dist/utils.js
