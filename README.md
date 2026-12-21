@@ -117,7 +117,7 @@ Start at [docs/README.md](docs/README.md).
 - [Wire protocol](docs/PROTOCOL.md): WebSocket messages, REST endpoints, event types
 - [Architecture](docs/ARCHITECTURE.md): packages, data flow, design notes
 - [Release runbook](docs/operations/release.md): changesets and releases (maintainers)
-- [Contributing](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md) (repo map and conventions)
+- [Contributing](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md) (rules for coding agents)
 
 ## Building from source
 

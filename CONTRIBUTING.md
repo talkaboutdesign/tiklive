@@ -3,8 +3,8 @@
 Thanks for helping. tiklive is small, so the most useful contributions are focused fixes, decoders for
 new TikTok message types, and clear docs. For larger changes, open an issue first so we can agree on the approach.
 
-Also read [AGENTS.md](AGENTS.md). It covers the repo layout, TypeScript and Effect conventions, and the rules
-the code relies on (no signing services, dependency-free client, protocol changes).
+Also read [AGENTS.md](AGENTS.md) for the rules the code relies on (no signing services, read-only, dependency-free
+client, protocol changes).
 
 ## Setup
 
