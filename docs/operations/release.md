@@ -7,7 +7,8 @@ tiklive ships as one npm package, `tiklive`. Releases use
 
 - **Nightly:** built on a schedule, at most every six hours, when `main` has new commits and pending changesets.
   Merging a PR doesn't build one by itself.
-- **Stable:** one button promotes the latest nightly.
+- **Stable:** every Monday, the latest nightly is promoted if it hasn't been released yet. One button does the
+  same at any other time.
 
 This follows [T3 Code's release flow](https://github.com/pingdotgg/t3code/blob/main/docs/operations/release.md).
 
@@ -45,8 +46,11 @@ To build a nightly of `main` right away (to ship sooner than the schedule, or to
 
 ## Stable
 
-Actions → **Release** → **Run workflow** on `main`, channel `stable`. It promotes the **latest nightly**, not the
-tip of `main`, so a stable release only ships code that already ran as a nightly. Changes merged after that nightly
+The **Release** workflow runs a stable release every Monday at 14:45 UTC. If the latest nightly was already released,
+there's nothing new and the run does nothing. To release at another time: Actions → **Release** → **Run workflow** on
+`main`, channel `stable`.
+
+A stable release promotes the **latest nightly**, not the tip of `main`, so a stable release only ships code that already ran as a nightly. Changes merged after that nightly
 wait for the next release.
 
 1. On the nightly's commit, `changeset version` bumps the version (the one the nightly previewed:

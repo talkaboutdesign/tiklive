@@ -8,9 +8,10 @@ name: Release
 #   changesets are versioned as a snapshot (0.6.0-nightly.20261012173210)
 #   without committing anything, `tiklive` is published under the npm
 #   `nightly` dist-tag, and the commit gets a GitHub prerelease with the notes.
-# - Stable: Actions → Release → Run workflow, channel "stable". Promotes the
-#   latest nightly: on that nightly's commit it runs `changeset version`,
-#   merges the version commit into main, publishes `tiklive` to `latest` and
+# - Stable: every Monday at 14:45 UTC when the latest nightly hasn't been
+#   released yet, or by hand with Actions → Release → Run workflow, channel
+#   "stable". Promotes the latest nightly: on that nightly's commit it runs
+#   `changeset version`, merges the version commit into main, publishes `tiklive` to `latest` and
 #   creates the vX.Y.Z GitHub Release. Commits merged after that nightly wait
 #   for the next one.
 #
@@ -21,6 +22,8 @@ on:
   schedule:
     # Hourly, off the busy top of the hour. The gate job decides whether a nightly is due.
     - cron: "17 * * * *"
+    # Weekly stable release. The jobs below compare github.event.schedule to this exact string.
+    - cron: "45 14 * * 1"
   workflow_dispatch:
     inputs:
       channel:
@@ -31,7 +34,7 @@ on:
 
 # Stable has its own group, so a newer nightly never replaces a queued stable run.
 concurrency:
-  group: release-${{ inputs.channel == 'stable' && 'stable' || 'nightly' }}
+  group: release-${{ (inputs.channel == 'stable' || github.event.schedule == '45 14 * * 1') && 'stable' || 'nightly' }}
   cancel-in-progress: false
 
 # Read-only by default. Each job asks for what its steps need below, so only the
@@ -40,11 +43,11 @@ permissions:
   contents: read
 
 jobs:
-  # Scheduled runs only: a nightly is due when the last one is at least six hours old
+  # Hourly scheduled runs only: a nightly is due when the last one is at least six hours old
   # and main has moved since. Manual runs skip this and always build.
   gate:
     name: Nightly due?
-    if: github.event_name == 'schedule'
+    if: github.event_name == 'schedule' && github.event.schedule != '45 14 * * 1'
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -83,7 +86,7 @@ jobs:
   ci:
     name: CI
     needs: gate
-    if: ${{ !cancelled() && !failure() && inputs.channel != 'stable' && (github.event_name != 'schedule' || needs.gate.outputs.due == 'true') }}
+    if: ${{ !cancelled() && !failure() && inputs.channel != 'stable' && github.event.schedule != '45 14 * * 1' && (github.event_name != 'schedule' || needs.gate.outputs.due == 'true') }}
     permissions:
       contents: read # ci.yml is read-only, and a called workflow can't get more than its caller grants
     uses: ./.github/workflows/ci.yml
@@ -93,7 +96,7 @@ jobs:
     needs: ci
     # Scheduled runs act as whoever last changed the cron line, which is the owner. The
     # `release` environment (which holds the secrets and the npm trusted publisher) allows only main.
-    if: ${{ !cancelled() && needs.ci.result == 'success' && inputs.channel != 'stable' && github.triggering_actor == github.repository_owner && github.ref == 'refs/heads/main' }}
+    if: ${{ !cancelled() && needs.ci.result == 'success' && github.triggering_actor == github.repository_owner && github.ref == 'refs/heads/main' }}
     permissions:
       contents: read # checkout, build and npm publish. Nothing is pushed.
       id-token: write # npm trusted publishing (OIDC) + provenance
@@ -156,7 +159,8 @@ jobs:
 
   stable:
     name: Stable
-    if: inputs.channel == 'stable' && github.triggering_actor == github.repository_owner && github.ref == 'refs/heads/main'
+    # By hand, or from the weekly schedule.
+    if: (inputs.channel == 'stable' || github.event.schedule == '45 14 * * 1') && github.triggering_actor == github.repository_owner && github.ref == 'refs/heads/main'
     permissions:
       contents: write # pushes the version commit to main, then the tag
       id-token: write # npm trusted publishing (OIDC) + provenance
@@ -193,9 +197,14 @@ jobs:
         id: version
         env:
           GITHUB_TOKEN: ${{ github.token }} # @changesets/changelog-github looks up PRs
+          EVENT: ${{ github.event_name }}
         run: |
           set -euo pipefail
           nightly=$(git tag --list 'v*-nightly.*' --sort=-v:refname | head -n 1)
+          if [[ -z "$nightly" && "$EVENT" == "schedule" ]]; then
+            echo "No nightly to promote."
+            exit 0
+          fi
           if [[ -z "$nightly" ]]; then
             echo "::error::No nightly to promote. Merge a change with a changeset into main first."
             exit 1
@@ -203,6 +212,10 @@ jobs:
           version=${nightly#v}
           version=${version%%-*}
           if git rev-parse -q --verify "refs/tags/v$version" > /dev/null; then
+            if [[ "$EVENT" == "schedule" ]]; then
+              echo "Nothing new: $nightly was already released as v$version."
+              exit 0
+            fi
             echo "::error::$nightly was already released as v$version. Merge a new change to get a new nightly."
             exit 1
           fi
@@ -230,17 +243,23 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
-      - run: bun install --frozen-lockfile
-      - run: bun run build
+      # The steps below are skipped when the weekly run found nothing new.
+      - if: steps.version.outputs.version
+        run: bun install --frozen-lockfile
+      - if: steps.version.outputs.version
+        run: bun run build
       # Skips the package if this version is already on npm.
-      - run: bun run release
+      - if: steps.version.outputs.version
+        run: bun run release
 
       - name: Write release notes
+        if: steps.version.outputs.version
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: awk -v v="## $VERSION" '$0==v{f=1;next} /^## /{f=0} f' packages/server/CHANGELOG.md > notes.md
 
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      - if: steps.version.outputs.version
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-notes
           path: notes.md
