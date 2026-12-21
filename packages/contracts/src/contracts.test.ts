@@ -159,7 +159,6 @@ describe("contracts", () => {
       ...status,
       streamStartedAt: 1791770120000,
       coverUrl: "https://img.example/c.webp",
-      hlsUrl: "https://cdn.example/live.m3u8",
     };
     expect(decode(detailed)).toEqual(detailed);
     expect(() => decode({ ...status, streamStartedAt: "yesterday" })).toThrow();
