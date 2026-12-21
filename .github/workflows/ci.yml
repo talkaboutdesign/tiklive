@@ -17,61 +17,48 @@ concurrency:
 
 jobs:
   check:
-    name: Typecheck and lint
+    name: Format, lint and typecheck
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Read Bun version from package.json
-        id: bun
-        run: echo "version=$(node -p "require('./package.json').packageManager?.split('@')[1] ?? '1.4.4'")" >> "$GITHUB_OUTPUT"
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: ${{ steps.bun.outputs.version }}
+          bun-version-file: package.json # the packageManager pin
       - run: bun install --frozen-lockfile
-      - run: bun run typecheck
-      - run: bunx vp lint
+      - run: bun run check
 
-  test-bun:
-    name: Tests (Bun)
+  # The same Vitest suite on both runtimes the `tiklive` package supports: `bunx tiklive`
+  # runs on Bun, `npx tiklive` and most library users on Node.
+  test:
+    name: Tests (${{ matrix.runtime }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: [bun, node]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Read Bun version from package.json
-        id: bun
-        run: echo "version=$(node -p "require('./package.json').packageManager?.split('@')[1] ?? '1.4.4'")" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: matrix.runtime == 'node'
+        with:
+          node-version: 24
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: ${{ steps.bun.outputs.version }}
+          bun-version-file: package.json
       - run: bun install --frozen-lockfile
-      - run: bun run test
+      - run: bun run ${{ matrix.runtime == 'bun' && 'test' || 'test:node' }}
 
-  test-node:
-    name: Tests (Node)
+  # Builds and packs `tiklive`, installs the tarball with npm, and runs it on Node and Bun.
+  package:
+    name: Package
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 24
-      - name: Read Bun version from package.json
-        id: bun
-        run: echo "version=$(node -p "require('./package.json').packageManager?.split('@')[1] ?? '1.4.4'")" >> "$GITHUB_OUTPUT"
+          node-version: 22 # the oldest Node the package supports
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: ${{ steps.bun.outputs.version }}
+          bun-version-file: package.json
       - run: bun install --frozen-lockfile
-      - run: bun run test:node
-
-  build:
-    name: Build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Read Bun version from package.json
-        id: bun
-        run: echo "version=$(node -p "require('./package.json').packageManager?.split('@')[1] ?? '1.4.4'")" >> "$GITHUB_OUTPUT"
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version: ${{ steps.bun.outputs.version }}
-      - run: bun install --frozen-lockfile
-      - run: bun run build
+      - run: bun run test:package

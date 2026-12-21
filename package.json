@@ -25,6 +25,7 @@
     "typecheck": "bun run --filter '*' typecheck",
     "test": "bun --bun vp test run",
     "test:node": "vp test run",
+    "test:package": "bun run build && bun scripts/smoke-package.ts",
     "lint": "vp lint",
     "fmt": "vp fmt",
     "check": "vp check && bun run typecheck",
