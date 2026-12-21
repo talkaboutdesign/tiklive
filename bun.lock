@@ -55,7 +55,7 @@
     },
     "packages/server": {
       "name": "tiklive",
-      "version": "0.6.0",
+      "version": "0.7.0",
       "bin": {
         "tiklive": "./dist/bin.mjs",
       },

@@ -1,5 +1,19 @@
 # @tiklive/server
 
+## 0.7.0
+
+### Minor Changes
+
+- [#50](https://github.com/talkaboutdesign/tiklive/pull/50) [`bcb901d`](https://github.com/talkaboutdesign/tiklive/commit/bcb901d41411c022af7ee15e576251b34036e9a8) Thanks [@talkaboutdesign](https://github.com/talkaboutdesign)! - New `treasureChest` and `poll` events: treasure chests dropped in the LIVE (coins, how many can claim, when they open) and the host's polls (start, live vote counts, end). `docs/PROTOCOL.md` now also documents the `battle` and `battleScore` events. Both new events are additive, so `PROTOCOL_VERSION` stays at 1.
+
+- [#50](https://github.com/talkaboutdesign/tiklive/pull/50) [`bcb901d`](https://github.com/talkaboutdesign/tiklive/commit/bcb901d41411c022af7ee15e576251b34036e9a8) Thanks [@talkaboutdesign](https://github.com/talkaboutdesign)! - Require Effect 4.2.1 or newer (`effect`, `@effect/platform-bun`, `@effect/platform-node`).
+
+- [#52](https://github.com/talkaboutdesign/tiklive/pull/52) [`7efb1d8`](https://github.com/talkaboutdesign/tiklive/commit/7efb1d8f99c7f1b72cea461bc44cc04fcdba0b62) Thanks [@talkaboutdesign](https://github.com/talkaboutdesign)! - Remove the dashboard's video preview. `SessionStatus.hlsUrl`, `RoomStatus.hlsUrl` and `TikTokWeb.pickHlsUrl` are gone, and the dashboard's content security policy no longer allows TikTok's video CDNs.
+
+- [#50](https://github.com/talkaboutdesign/tiklive/pull/50) [`bcb901d`](https://github.com/talkaboutdesign/tiklive/commit/bcb901d41411c022af7ee15e576251b34036e9a8) Thanks [@talkaboutdesign](https://github.com/talkaboutdesign)! - tiklive now ships only as the `tiklive` npm package (`npx tiklive`). The Electron desktop app and the standalone binaries are gone, along with the dashboard's desktop-only controls (app sound, the hidden sound player and update buttons). The dashboard and overlays work as before in any browser, and the actions player in OBS plays sounds and speech.
+
+- [#50](https://github.com/talkaboutdesign/tiklive/pull/50) [`bcb901d`](https://github.com/talkaboutdesign/tiklive/commit/bcb901d41411c022af7ee15e576251b34036e9a8) Thanks [@talkaboutdesign](https://github.com/talkaboutdesign)! - Sturdier TikTok connection. The room lookup falls back to the public live page when TikTok's room API is rate limited or fails. The socket now acks only the batches that ask for it, echoing their `internalExt`, sends heartbeats with a sequence number, and tags each room join with a random enter ID, matching TikTok's own client. A silent socket is treated as dropped after 30 seconds instead of 60 (`idleTimeout`), so overlays recover from a dead connection sooner.
+
 ## 0.6.0
 
 ### Minor Changes
