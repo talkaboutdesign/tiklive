@@ -8,7 +8,7 @@ client, protocol changes).
 
 ## Setup
 
-You need [Bun](https://bun.sh) 1.4.4 or newer. The version is pinned in `package.json`.
+You need [Bun](https://bun.sh) 1.5.0 or newer. The version is pinned in `package.json`.
 
 ```sh
 git clone https://github.com/talkaboutdesign/tiklive

@@ -7,14 +7,16 @@
       "examples/*"
     ],
     "catalog": {
-      "@effect/platform-bun": "4.2.1",
-      "@effect/platform-node": "4.2.1",
-      "@effect/vitest": "4.2.1",
-      "@types/bun": "1.4.5",
+      "@changesets/changelog-github": "^2.0.1",
+      "@changesets/cli": "^3.2.0",
+      "@effect/platform-bun": "^4.2.2",
+      "@effect/platform-node": "^4.2.2",
+      "@effect/vitest": "4.2.2",
+      "@types/bun": "1.5.0",
       "@types/node": "26.6.12",
-      "effect": "4.2.1",
+      "effect": "4.2.2",
       "typescript": "7.1.2",
-      "vite-plus": "1.11.0"
+      "vite-plus": "1.12.0"
     }
   },
   "type": "module",
@@ -34,8 +36,8 @@
     "release": "bun scripts/release.ts"
   },
   "devDependencies": {
-    "@changesets/changelog-github": "^1.0.1",
-    "@changesets/cli": "^3.2.0",
+    "@changesets/changelog-github": "catalog:",
+    "@changesets/cli": "catalog:",
     "@effect/vitest": "catalog:",
     "@types/bun": "catalog:",
     "@types/node": "catalog:",
@@ -45,8 +47,8 @@
   "engines": {
     "bun": ">=1.4.0"
   },
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.5.0",
   "patchedDependencies": {
-    "@effect/vitest@4.2.1": "patches/@effect%2Fvitest@4.2.1.patch"
+    "@effect/vitest@4.2.2": "patches/@effect%2Fvitest@4.2.2.patch"
   }
 }
