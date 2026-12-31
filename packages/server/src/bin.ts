@@ -24,8 +24,8 @@ const options = parseCli(process.argv.slice(2), {
     ? {
         defaultStaticDir: overlays,
         helpFooter:
-          "Dashboard: open http://127.0.0.1:8080/ in a browser (or the port you set) for the\n" +
-          "built-in overlays (chat, goal, alerts). --static <dir> serves your own files instead.",
+          "Open http://127.0.0.1:8080/ (or the host and port you set) and choose Overlays\n" +
+          "to copy OBS URLs. --static <dir> serves your own files instead.",
       }
     : {}),
 });

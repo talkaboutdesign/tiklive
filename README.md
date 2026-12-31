@@ -1,10 +1,10 @@
 # tiklive
 
 tiklive is an open-source TikTok LIVE connector and event server. It turns TikTok's LIVE WebSocket into
-typed JSON events for stream overlays: chats, gifts, likes, follows, shares, joins, subs and viewer counts.
-It ships a browser client, starter overlays (chat, alerts, goal bar), a dashboard, and a demo mode, so you
-can build overlays without being live. Actions turn events into sounds, GIFs, videos, text-to-speech and OBS
-scene switches, set up in the browser with no code.
+typed JSON events for stream overlays, including chat, gifts, likes, goals, battles and polls.
+It ships a browser client, a dashboard, OBS overlays and a demo mode you can use without going live.
+From the dashboard you can track viewer points and set up actions that play media, read text aloud,
+switch OBS scenes or call webhooks.
 
 Run it with `npx tiklive` (or `bunx tiklive`).
 
@@ -13,7 +13,9 @@ Run it with `npx tiklive` (or `bunx tiklive`).
 - No third-party signing service, no TikTok login, no headless browser. tiklive makes plain HTTPS calls to
   tiktok.com with an anonymous `ttwid` cookie.
 - Read-only. It observes a stream. It can't send chat messages or act on the stream.
-- Self-hosted. The server binds to `127.0.0.1` by default, so nothing leaves your machine.
+- Self-hosted. By default the server listens only on `127.0.0.1` and stores your data in `~/.tiklive`.
+  Watching a live stream connects to TikTok. Sound searches and imports contact MyInstants, and configured
+  webhooks can send event and viewer data to the URLs you choose.
 - MIT licensed.
 
 tiklive uses TikTok's private web protocol, which is not an official API. See [Notes](#notes).
@@ -42,14 +44,20 @@ npm install tiklive effect
 ## Quick start
 
 1. Start tiklive with `npx tiklive`.
-2. Open http://127.0.0.1:8080/ and enter a TikTok username. tiklive connects when that streamer is live.
-3. In OBS, add a **Browser Source** and paste an overlay URL:
+2. Open http://127.0.0.1:8080/ and enter a TikTok username, or choose **Try the demo** for fake events.
+3. Open **Overlays** in the sidebar, or [open the demo overlays](http://127.0.0.1:8080/overlays.html?username=demo)
+   to preview them without a saved username. Choose **Customize** to adjust an overlay, then **Copy URL**.
+4. In OBS, add a **Browser Source** and paste the URL. You can also build a URL by hand.
 
-| Overlay  | URL                                                                                |
-| -------- | ---------------------------------------------------------------------------------- |
-| Chat     | `http://127.0.0.1:8080/overlays/chat.html?username=NAME`                           |
-| Alerts   | `http://127.0.0.1:8080/overlays/alerts.html?username=NAME`                         |
-| Goal bar | `http://127.0.0.1:8080/overlays/goal.html?username=NAME&metric=likes&target=10000` |
+| Overlay        | URL                                                                                |
+| -------------- | ---------------------------------------------------------------------------------- |
+| Chat           | `http://127.0.0.1:8080/overlays/chat.html?username=NAME`                           |
+| Alerts         | `http://127.0.0.1:8080/overlays/alerts.html?username=NAME`                         |
+| Goal bar       | `http://127.0.0.1:8080/overlays/goal.html?username=NAME&metric=likes&target=10000` |
+| Timer          | `http://127.0.0.1:8080/overlays/timer.html?username=NAME`                          |
+| Leaderboard    | `http://127.0.0.1:8080/overlays/leaderboard.html?username=NAME`                    |
+| Spin the wheel | `http://127.0.0.1:8080/overlays/wheel.html?username=NAME&gift=Rose`                |
+| Actions player | `http://127.0.0.1:8080/overlays/actions.html?username=NAME`                        |
 
 Add `&token=…` if the server runs with `--token`. Use `username=demo` to test with fake events. Every
 option is in [docs/user/overlays.md](docs/user/overlays.md).
@@ -99,11 +107,13 @@ Each subpath is covered in [docs/user/library.md](docs/user/library.md). Embeddi
 - This is TikTok's private web protocol, not an official API. TikTok can change it at any time. Check
   TikTok's Terms of Service for your use case.
 - tiklive is read-only, and it has no resume cursor. Events can be missed while a connection reconnects.
-  Duplicates are removed by message ID.
+  The connector remembers the last 5,000 usable message IDs to filter duplicates. The client can
+  [request recent events](docs/PROTOCOL.md#replay) from the server with `replay: true`.
 - Behind a VPN or a datacenter IP, TikTok may refuse the connection.
 - Keep the server on `127.0.0.1` (the default), or set `--token` before you expose it. The server refuses to
-  listen beyond localhost without a token, unless you pass `--allow-no-token`. The `tiklive` CLI enforces this;
-  if you embed the server with `Server.layer`, you set `token` and `allowedHosts` yourself.
+  listen beyond localhost without a token, unless you pass `--allow-no-token`. The `tiklive` CLI enforces this.
+  If you embed the server with `Server.layer`, you set `token` and `allowedHosts` yourself.
+  Uploaded files under `/media/` are accessible by URL even with a token. See [server access](docs/user/server.md#tokens-and-remote-access).
 
 ## Documentation
 
@@ -111,7 +121,7 @@ Start at [docs/README.md](docs/README.md).
 
 - [Run the server](docs/user/server.md): command-line options, watching streamers, tokens, security, embedding
 - [Overlays](docs/user/overlays.md): OBS setup and the built-in overlays
-- [Actions](docs/user/actions.md): play sounds, GIFs and speech, or switch OBS scenes, when viewers interact
+- [Actions](docs/user/actions.md) for media, speech, scene switches and webhooks
 - [Viewer points](docs/user/points.md): loyalty points for chat, gifts, likes and follows, with a leaderboard
 - [Library](docs/user/library.md): connector, client, contracts, testing fakes, events
 - [Wire protocol](docs/PROTOCOL.md): WebSocket messages, REST endpoints, event types
@@ -121,7 +131,7 @@ Start at [docs/README.md](docs/README.md).
 
 ## Building from source
 
-Requires [Bun](https://bun.sh) 1.5.0, pinned in `package.json`.
+Use the [Bun](https://bun.sh) version pinned in [package.json](package.json) under `packageManager`.
 
 ```sh
 bun install

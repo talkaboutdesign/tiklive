@@ -8,7 +8,7 @@ client, protocol changes).
 
 ## Setup
 
-You need [Bun](https://bun.sh) 1.5.0 or newer. The version is pinned in `package.json`.
+Use the [Bun](https://bun.sh) version pinned in [package.json](package.json) under `packageManager`.
 
 ```sh
 git clone https://github.com/talkaboutdesign/tiklive
@@ -58,9 +58,9 @@ Keep unrelated changes in separate commits, and separate PRs when they're indepe
 The protocol is documented in [docs/PROTOCOL.md](docs/PROTOCOL.md). It has its own versioning rules.
 
 - Schemas live in `packages/contracts/src`. Change them there.
-- Update `docs/PROTOCOL.md` and the browser client (`packages/client/src/index.ts`) in the same PR.
-- A breaking change bumps `PROTOCOL_VERSION` in `packages/contracts/src/protocol.ts`. Adding an optional field or a new event type
-  doesn't. Clients must ignore unknown fields and types.
+- Include `docs/PROTOCOL.md` and any client changes in the schema commit.
+- For breaking changes, bump `PROTOCOL_VERSION` in both `packages/contracts/src/protocol.ts` and
+  `packages/client/src/index.ts`. New optional fields and event types are additive. Clients must tolerate them.
 
 ## Adding a new event type
 
@@ -77,13 +77,15 @@ For example, a TikTok message that tiklive doesn't normalize yet:
    (`ProtoWriter` in `proto/wire.ts`). Cover the happy path and a message with missing fields.
 4. **Session stats.** If the event should count toward `SessionStats`, update `handleEvent` in
    `packages/server/src/Session.ts` and document the stat in PROTOCOL.md.
-5. **Docs.** Add the type to the event table in `docs/PROTOCOL.md` and in [docs/user/library.md](docs/user/library.md#events).
+5. **Docs.** Add the type to the event tables in [the protocol](docs/PROTOCOL.md#event-types) and
+   [the library guide](docs/user/library.md#events). The test suite checks both against `LIVE_EVENT_TYPES`.
 6. **Client.** The client types come from `packages/contracts`, so `TikLive.on("name", ...)` gets the new type automatically.
    The dashboard's test buttons and the overlays only change if you want them to use the event.
 
 ## Dependencies
 
-- Add or upgrade packages through the `workspaces.catalog` in the root `package.json`, so every package uses the same version.
+- Use `workspaces.catalog` in the root `package.json` for dependencies. When upgrading Effect, check the
+  workspace peer ranges and the `@effect/vitest` patch that redirects Vitest imports to `vite-plus/test`.
 - `bunfig.toml` refuses package versions published less than 3 days ago. If a new version won't install, wait or pin the older one.
 - Keep the browser client dependency-free. Don't add a runtime dependency to `packages/client`.
 - Don't add a third-party signing service, a headless browser, or a TikTok login. These are out of scope.
@@ -93,8 +95,10 @@ For example, a TikTok message that tiklive doesn't normalize yet:
 Contributors add a changeset in any PR that changes the published `tiklive` package: run `bun run changeset`, pick
 the bump (patch, minor or major), write a one-line summary, and commit the generated `.changeset/*.md` file.
 
-Only the maintainer merges to `main`. Merged changesets go out in the next nightly (`tiklive@nightly`), built at
-most every six hours, and the maintainer promotes a nightly to a stable release. See [docs/operations/release.md](docs/operations/release.md).
+Only the maintainer merges to `main`. Only `tiklive` is published. It includes the private workspaces,
+dashboard, overlays, package README and license. Scheduled nightlies run at most every six hours.
+The stable workflow promotes the latest nightly on Mondays or when run manually.
+See the [release runbook](docs/operations/release.md).
 
 ## Reporting problems
 

@@ -1,18 +1,30 @@
 # Example overlays
 
-A dashboard and three OBS overlays built on the `/tiklive.js` client. They are plain HTML
-files with no build step, so you can copy one and start editing.
+The dashboard and seven OBS overlays are plain HTML and JavaScript. Run `bun run dev` or `bun run start`
+from the repo root. Both build the browser client at `/tiklive.js` and serve this folder at
+http://127.0.0.1:8080/. The published CLI serves the same pages by default.
 
-Run the server from the repo root with `bun run dev` (reloads while you work) or `bun run start`. Both serve
-this folder at http://127.0.0.1:8080/. Build the client first with `bun run build` if `/tiklive.js` is missing.
+## Dashboard pages
 
-- `index.html`: the dashboard, at `/`. It's the live view of your room: chat with filters, gifts, subscriptions, and per-view silencing
-- `overlays/chat.html`, `overlays/alerts.html`, `overlays/goal.html`: the OBS overlays
-- `overlays/timer.html`: a subathon countdown that gifts, follows, subs and shares add time to, saved across reloads
-- `overlays/leaderboard.html`: top gifters and likers for the current stream, saved across reloads. `metric=points` shows viewer points from the server
-- `overlays/wheel.html`: a spin wheel that spins on a gift or a chat command
-- `media.html`: the Media Library, at `/media.html`. Record a sound, upload images, videos and sounds, and rename or delete them. It shows which actions use each file
-- `viewers.html`: the Viewers page, at `/viewers.html`. The points leaderboard for the streamer, with search, adjustments, the points settings and a reset
+- `index.html` shows the live chat, filters, goals, gifts and top gifters.
+- `overlays.html` previews overlays, adjusts options and copies OBS URLs. Try
+  [the demo previews](http://127.0.0.1:8080/overlays.html?username=demo) without a saved username.
+- `actions.html` lets you create and test rules for media, speech, scene changes and webhooks.
+- `media.html` manages uploaded files, recordings and imported sounds.
+- `viewers.html` shows the points leaderboard, earning settings and adjustments.
+- `settings.html` changes the saved username and appearance.
+
+## OBS browser sources
+
+| File                        | What it shows                                                        |
+| --------------------------- | -------------------------------------------------------------------- |
+| `overlays/chat.html`        | Live chat with optional gifts, follows and joins                     |
+| `overlays/alerts.html`      | Queued gift, follow, subscription and share alerts                   |
+| `overlays/goal.html`        | A progress bar for a metric you choose                               |
+| `overlays/timer.html`       | A countdown that gifts, follows, subscriptions and shares can extend |
+| `overlays/leaderboard.html` | Top gifters and likers this stream, or viewer points across streams  |
+| `overlays/wheel.html`       | A wheel triggered by gifts or chat commands                          |
+| `overlays/actions.html`     | The player for media, speech and OBS scene changes                   |
 
 The URL parameters, the OBS setup, and how to write your own overlay are in
 [docs/user/overlays.md](../../docs/user/overlays.md). The client API is in

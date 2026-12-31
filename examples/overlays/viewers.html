@@ -214,7 +214,8 @@
                   <div class="row-text">
                     <span class="row-title" id="reset-title-text">Reset all points</span>
                     <span class="row-desc"
-                      >Sets every viewer back to 0. Settings stay. This can't be undone.</span
+                      >Deletes all viewer records for this streamer, including points, coins and message
+                      counts. Settings stay. This can't be undone.</span
                     >
                   </div>
                   <div class="row-control">
@@ -566,7 +567,11 @@
       });
 
       resetButton.addEventListener("click", async () => {
-        if (!window.confirm(`Reset every viewer's points for @${state.username}? This can't be undone.`))
+        if (
+          !window.confirm(
+            `Delete all viewer records for @${state.username}, including points, coins and message counts? This can't be undone.`,
+          )
+        )
           return;
         try {
           await api(base(), { method: "DELETE" });
@@ -574,7 +579,7 @@
           state.total = 0;
           state.loaded = true;
           render();
-          toast("All points were reset.");
+          toast("Viewer records cleared. Settings kept.");
         } catch (error) {
           toast(error.message, { error: true });
         }

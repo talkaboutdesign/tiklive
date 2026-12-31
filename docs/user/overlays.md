@@ -5,8 +5,8 @@ way to get one is the **Overlays** page (sidebar → Overlays, or `/overlays.htm
 live preview, and you can copy its URL, change its options, and send test events to see the previews react. The
 overlays are in [`examples/overlays`](../../examples/overlays) if you want to copy one.
 
-Every overlay takes `username` (required, unless you use `demo`) and `token` (only if the server runs with
-`--token`). The other options are listed below.
+Every overlay URL accepts `username` and `token`. Without `username`, overlays use `demo`. Include
+`token` when the server runs with `--token`. Keep URLs containing tokens private.
 
 ## Set up OBS
 
@@ -20,16 +20,16 @@ To check an overlay without going live, use `username=demo`. It shows fake event
 
 ## Overlays page
 
-Open **Overlays** in the sidebar. Each overlay has a card with a live preview (the overlay at its real size, scaled
-down):
+Open **Overlays** in the sidebar after saving your username. To try it without saving a username, open
+[the demo previews](http://127.0.0.1:8080/overlays.html?username=demo). Each card shows a scaled live preview.
 
 - **Copy URL** copies the OBS URL for that overlay.
-- **Customize** opens the overlay's options. Changing one updates the preview and the URL. The URL includes only the
-  options you've changed from the defaults below, plus `username` and `token`.
+- **Customize** opens the overlay's options. Changes update the preview and the URL. The URL includes your
+  username, token if set, and any custom options. The goal bar always includes its metric and target.
 - **Send test event** (top right) sends a fake chat message, gift, follow, share, subscribe or like to your
-  username, so you can see the previews react without going live.
+  username, so you can see the previews react without going live. Test events can trigger real webhooks.
 
-Your options are saved in this browser, so they're still there after a reload. The previews are always silent.
+Your browser remembers your options after a reload. The actions player preview disables sound and speech steps.
 
 ## Chat: `/overlays/chat.html`
 
@@ -107,8 +107,10 @@ like count. Rows reorder with a short animation, and the top three get a crown a
 With `metric=points`, the board shows viewer points instead, from the server, so chat and follows count too.
 See [viewer points](./points.md).
 
-Totals are saved per stream, so an OBS reload keeps them. When a new stream starts, the totals start from zero.
-Gifts and likes sent while the page is closed aren't counted, because the overlay doesn't ask for replayed events.
+For gifts and likes the overlay saves totals in the browser per stream, so an OBS reload keeps them.
+A new stream starts from zero. Events sent while the overlay is closed aren't counted. In points mode
+the overlay reads the server's leaderboard every five seconds. Points carry across streams and `reset=1`
+doesn't clear them.
 
 | Param      | Default    | Meaning                                                                     |
 | ---------- | ---------- | --------------------------------------------------------------------------- |
@@ -127,7 +129,7 @@ A wheel that spins when a gift or a chat command comes in, then lands on a rando
 `nickname: option` for six seconds. Spins queue up, up to 10 waiting, and run one after another.
 
 A spin starts when a finished gift matches `gift` (by name, not case-sensitive), or when a finished gift is worth
-at least `minCoins`. It also starts when a chat message starts with `command`. Set `commandFrom=moderators` (the
+at least `minCoins`. It also starts when the first word of a chat message matches `command`, ignoring case. Set `commandFrom=moderators` (the
 default) to accept the command from moderators and the streamer only. Replayed events never spin the wheel.
 
 | Param         | Default                                              | Meaning                                                                            |
@@ -155,7 +157,7 @@ via OBS** for its sounds and speech.
 
 | Param      | Default | Meaning                                                 |
 | ---------- | ------- | ------------------------------------------------------- |
-| `username` | none    | Streamer whose actions to play (required)               |
+| `username` | `demo`  | Streamer whose actions to play                          |
 | `sounds`   | on      | `0` turns sound steps off                               |
 | `visuals`  | on      | `0` turns image, GIF and video steps off                |
 | `speech`   | on      | `0` turns text-to-speech off                            |
@@ -189,9 +191,6 @@ The dashboard is a live view of your room: your status and totals at the top, yo
 friends, minimum follower count, hidden words), highlighted gifts and subscriptions, and a gifts column with your top
 gifters. Likes, joins and other events stay out of it. The overlay URLs and their
 options are on the [Overlays page](#overlays-page).
-
-It shows who's live and the room's numbers at the top,
-your chat in the middle, and gifts on the right. Likes, joins and other noise stay out of it.
 
 - **Filters** (above the chat): show everyone, only followers, or only friends (people you follow back). The
   Filters button opens the rest: hide strangers with fewer than a set number of followers, hide messages with
@@ -248,10 +247,9 @@ The options and handlers are in [library.md](./library.md), under Client. In sho
   `['chat', 'gift']`, or `[]` for status only), `replay` (replay recent events on connect, which suits chat
   boxes), `reconnect` (`false` turns off automatic reconnection).
 - Listen for an event type, `*` for every event, or `status`, `hello`, `error`, `open` or `close`. Each `on()`
-  call returns a function that removes the handler.
+  call returns a function that removes the handler. Set `actions: true` and listen for `action` to receive fired rules.
 
 Escape or avoid HTML for anything from the event payload. Use `textContent`, or build nodes with
-`document.createElement`. Only use `http:` or `https:` URLs for `img.src`. The dashboard's `safeUrl` helper
-shows one way to do this.
+`document.createElement`. Only use `http:` or `https:` URLs for `img.src`. The [shared `safeUrl` helper](../../examples/overlays/app/shell.js) shows one way to do this.
 
 The event shapes are in [library.md](./library.md#events).

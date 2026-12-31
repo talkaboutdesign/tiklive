@@ -1124,11 +1124,12 @@
 
       // ---- summaries ----
 
-      // The "who" and "how many" parts of a trigger: " (friends only, 50+ followers)".
+      // Followers and friends always pass the minimum follower count.
       function audienceNote(t) {
         const parts = [];
         if (FROM_LABEL[t.from]) parts.push(`${FROM_LABEL[t.from]} only`);
-        if (t.minFollowers) parts.push(`${t.minFollowers.toLocaleString()}+ followers`);
+        if (t.minFollowers && t.from !== "followers" && t.from !== "friends")
+          parts.push(`${t.minFollowers.toLocaleString()}+ followers for non-followers`);
         return parts.length ? ` (${parts.join(", ")})` : "";
       }
 

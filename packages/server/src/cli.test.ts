@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "@effect/vitest";
+import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseCli } from "./cli.ts";
@@ -51,6 +52,7 @@ const captureExit = (fn: () => void) => {
   let code: number | undefined;
   let errors: string[] = [];
   let warnings: string[] = [];
+  let output = "";
   try {
     fn();
   } catch (cause) {
@@ -59,15 +61,35 @@ const captureExit = (fn: () => void) => {
   } finally {
     errors = error.mock.calls.map(String);
     warnings = warn.mock.calls.map(String);
+    output = log.mock.calls.map(String).join("\n");
     exit.mockRestore();
     error.mockRestore();
     warn.mockRestore();
     log.mockRestore();
   }
-  return { code, errors, warnings };
+  return { code, errors, warnings, output };
 };
 
 describe("parseCli", () => {
+  it("keeps the server guide's flags and examples in sync with the CLI", () => {
+    const guide = readFileSync(new URL("../../../docs/user/server.md", import.meta.url), "utf8");
+    const help = captureExit(() => parseCli(["--help"]));
+    const flags = (text: string) => new Set(text.match(/--[a-z][a-z-]*/g));
+    const options = guide.match(/^\| [^|]+/gm) ?? [];
+    expect(flags(options.join("\n"))).toEqual(flags(help.output));
+
+    // Check arguments without executing shell commands or connecting to a streamer.
+    const commands = guide.match(/^(?:bun|npx) .+$/gm) ?? [];
+    expect(commands.some((line) => line.startsWith("bun run start "))).toBe(true);
+    for (const line of commands) {
+      const match = /^(?:bun run start|npx tiklive)(?:\s+(.*))?$/.exec(line.split("#")[0]!.trim());
+      expect(match, line).not.toBeNull();
+      const args = match?.[1]?.split(/\s+/) ?? [];
+      const result = captureExit(() => parseCli([...args, "--help"]));
+      expect(result.code, line).toBe(0);
+    }
+  });
+
   it("exits 1 when listening beyond localhost without a token", () => {
     withTokenEnv(undefined, () => {
       const result = captureExit(() => parseCli(["--host", "0.0.0.0"]));
