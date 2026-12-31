@@ -44,7 +44,9 @@ export class TikTokWeb extends Context.Service<
     }) => Effect.Effect<string, TikTokRequestError>;
     /**
      * Looks up the user's current room and whether it's live. Uses the room API, and falls
-     * back to the public `/@user/live` page when the API fails or is rate limited.
+     * back to the public `/@user/live` page, then the `/@user` profile page, when that fails or is
+     * rate limited. The profile page has no title, viewer count or start time,
+     * and rounds the follower count.
      */
     readonly getRoomStatus: (
       username: string,
@@ -138,29 +140,30 @@ export const make = (options: TikTokWebOptions = {}) =>
         return toRoomStatus(body.data, uniqueId);
       });
 
-    /**
-     * The public `/@user/live` page, which embeds the same room data as JSON. Used when the
-     * API is rate limited or unavailable, since the page is served on a separate limit.
-     */
-    const roomFromPage = (uniqueId: string) =>
+    /** Loads a public tiktok.com page and maps the room data embedded in it. */
+    const roomFromHtml = (
+      label: string,
+      path: string,
+      uniqueId: string,
+      parse: (html: string) => RoomData | "notFound" | undefined,
+    ) =>
       Effect.gen(function* () {
         const res = yield* client
-          .get(`https://www.tiktok.com/@${encodeURIComponent(uniqueId)}/live`, {
-            headers: headers({ Accept: "text/html" }),
-          })
-          .pipe(Effect.mapError((cause) => requestError(`Live page failed: ${cause.message}`)));
+          .get(`https://www.tiktok.com/${path}`, { headers: headers({ Accept: "text/html" }) })
+          .pipe(Effect.mapError((cause) => requestError(`${label} failed: ${cause.message}`)));
         if (res.status < 200 || res.status >= 300) {
-          return yield* requestError(`Live page failed with HTTP ${res.status}`, {
+          return yield* requestError(`${label} failed with HTTP ${res.status}`, {
             status: res.status,
             rateLimited: res.status === 429,
           });
         }
         const html = yield* res.text.pipe(
-          Effect.mapError((cause) => requestError(`Live page failed: ${cause.message}`)),
+          Effect.mapError((cause) => requestError(`${label} failed: ${cause.message}`)),
         );
-        const data = parseLivePage(html);
+        const data = parse(html);
+        if (data === "notFound") return yield* new UserNotFound({ username: uniqueId });
         if (!data?.user) {
-          return yield* requestError("Live page had no room data (possibly a captcha or block page)", {
+          return yield* requestError(`${label} had no room data (possibly a captcha or block page)`, {
             status: res.status,
           });
         }
@@ -169,11 +172,23 @@ export const make = (options: TikTokWebOptions = {}) =>
 
     const getRoomStatus = (username: string) => {
       const uniqueId = normalizeUsername(username);
+      const profile = `@${encodeURIComponent(uniqueId)}`;
       return roomFromApi(uniqueId).pipe(
         Effect.catchTag("TikTokRequestError", (apiError) =>
-          roomFromPage(uniqueId).pipe(
-            // Report the API's error: it is the primary source and usually the more telling one.
-            Effect.catchTag("TikTokRequestError", () => Effect.fail(apiError)),
+          roomFromHtml("Live page", `${profile}/live`, uniqueId, parseLivePage).pipe(
+            Effect.catchTag("TikTokRequestError", (liveError) =>
+              roomFromHtml("Profile page", profile, uniqueId, parseProfilePage).pipe(
+                // Keep the API's status: it is the primary source and usually the more telling one.
+                Effect.catchTag("TikTokRequestError", (profileError) =>
+                  Effect.fail(
+                    new TikTokRequestError({
+                      ...apiError,
+                      message: `${apiError.message}. ${liveError.message}. ${profileError.message}`,
+                    }),
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
       );
@@ -265,6 +280,33 @@ export function parseLivePage(html: string): RoomData | undefined {
   }
 }
 
+const UNIVERSAL_DATA = /<script[^>]*\bid="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>([\s\S]*?)<\/script>/;
+
+/**
+ * Room data embedded in a `/@user` profile page. `user.roomId` is only set while the user is live,
+ * and the page has no other details about the stream. Undefined when the page has no user, or no
+ * `roomId` field to tell live from offline.
+ */
+export function parseProfilePage(html: string): RoomData | "notFound" | undefined {
+  const json = UNIVERSAL_DATA.exec(html)?.[1];
+  if (!json) return undefined;
+  try {
+    const state = JSON.parse(json) as ProfilePageState | null;
+    const detail = state?.__DEFAULT_SCOPE__?.["webapp.user-detail"];
+    if (detail?.statusCode === 10221) return "notFound";
+    const info = detail?.userInfo;
+    const user = info?.user;
+    if (typeof user?.roomId !== "string") return undefined;
+    return {
+      user,
+      ...(info?.stats ? { stats: info.stats } : {}),
+      liveRoom: { roomId: user.roomId, status: user.roomId ? 2 : 4 },
+    };
+  } catch {
+    return undefined;
+  }
+}
+
 /** Maps the gift catalog response to `GiftInfo`, skipping entries without an id or name. */
 export const parseGiftList = (body: unknown): ReadonlyArray<GiftInfo> => {
   const gifts = (body as GiftApiResponse | null | undefined)?.data?.gifts;
@@ -285,6 +327,15 @@ export const parseGiftList = (body: unknown): ReadonlyArray<GiftInfo> => {
     })
     .sort((a, b) => a.diamondCount - b.diamondCount || a.name.localeCompare(b.name));
 };
+
+interface ProfilePageState {
+  __DEFAULT_SCOPE__?: {
+    "webapp.user-detail"?: {
+      statusCode?: number;
+      userInfo?: Pick<RoomData, "user" | "stats">;
+    } | null;
+  };
+}
 
 interface GiftApiResponse {
   status_code?: number;

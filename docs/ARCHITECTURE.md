@@ -87,7 +87,8 @@ Two details matter for correctness:
 ## How it reaches TikTok
 
 1. **Room lookup.** `GET tiktok.com/api-live/user/room/?uniqueId=…` returns the current room ID and whether the
-   user is live. It needs no signature. If it fails, the public `tiktok.com/@user/live` page is read instead.
+   user is live. It needs no signature. If it fails, the public `tiktok.com/@user/live` page is read instead,
+   then the `tiktok.com/@user` profile page.
 2. **Device cookie.** A plain `GET tiktok.com/` issues an anonymous `ttwid` cookie.
 3. **WebSocket.** Connects to `wss://webcast-ws.tiktok.com/webcast/im/ws_proxy/ws_reuse_supplement/` (falls back
    to `webcast-ws.us.tiktok.com`) with that cookie. It sends an `im_enter_room` frame, a heartbeat every 10
@@ -116,9 +117,11 @@ Each connection attempt does three things:
 1. **Room lookup.** `GET https://www.tiktok.com/api-live/user/room/?uniqueId=…` returns the room ID
    and whether the user is live. This call needs no signature. When it fails or is rate limited, the
    lookup reads the same room data from the JSON embedded in the public `https://www.tiktok.com/@user/live`
-   page, which TikTok limits separately. If both fail, the API's error is reported: an empty body or
-   HTTP 429 becomes a `TikTokRequestError` with `rateLimited: true`. A not-found answer from the API
-   is final and skips the page.
+   page, and then the room ID embedded in the `https://www.tiktok.com/@user` profile page. The profile
+   page has no title, viewer count, start time or cover, and rounds the follower count. If all three fail, the error keeps the API's
+   status and its message says what each source answered: an empty body or HTTP 429 from the API becomes
+   a `TikTokRequestError` with `rateLimited: true`. A not-found answer from the API
+   is final and skips the pages.
 2. **Device cookie.** A plain `GET https://www.tiktok.com/` returns an anonymous `ttwid` cookie.
    It's cached. If the socket later refuses to open, a fresh cookie is fetched once and the open
    is retried.
