@@ -58,12 +58,12 @@ Usage: tiklive [options]
 
   -p, --port <n>           Port (env PORT, default 8080)
       --host <addr>        Interface to bind (env HOST, default 127.0.0.1)
-      --token <secret>     Require this token for the API and WebSocket (env TIKLIVE_TOKEN; required beyond localhost)
+      --token <secret>     Protect /ws and the API except /api/health (env TIKLIVE_TOKEN, required beyond loopback)
   -w, --watch <user>       Stay connected to a streamer; repeatable (env TIKLIVE_WATCH, comma-separated)
       --static <dir>       Serve a directory of overlays/pages
-      --data-dir <dir>     Where action rules and uploads are kept (env TIKLIVE_DATA_DIR, default ~/.tiklive)
+      --data-dir <dir>     Store rules, uploads and viewer points (env TIKLIVE_DATA_DIR, default ~/.tiklive)
       --allow-origin <url> Allow browser pages from this origin to use the API; repeatable
-      --allow-host <name>  Accept this Host header (default: localhost names only); repeatable
+      --allow-host <name>  Allow this Host in addition to loopback names (repeatable)
       --allow-no-token     Allow listening beyond localhost without --token (not recommended)
       --log-requests       Log every HTTP request
   -h, --help               Show this help

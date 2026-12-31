@@ -27,13 +27,14 @@ upgrade (`{"error":"Unauthorized"}`).
 
 ### Origin and Host checks
 
-Applied before the upgrade and before any API call:
+The server checks the WebSocket upgrade and all API routes except `/api/health`.
 
 - **Host** must be on the allowlist (default `localhost`, `127.0.0.1`, `[::1]`). Otherwise `403`.
+  When the CLI binds beyond loopback it accepts any Host unless you set `--allow-host`.
 - **Origin**, if sent by a browser, must match the server's own origin or be in
   `allowedOrigins` / `--allow-origin`. Otherwise `403`.
 
-Requests without an `Origin` header (OBS, curl, Node, Bun) are allowed.
+Requests without an `Origin` header skip the Origin check. Host and authentication rules still apply.
 
 ## Messages
 
@@ -98,10 +99,10 @@ or `msgId` in separate publications does not merge them. With `replay: false`, a
 Replay is sent oldest first, before the live queue is drained. Queued events evicted from history and likes
 or viewer-count updates can therefore arrive after newer replayed events.
 
-The browser client (`TikLive`) re-sends `replay: true` on every reconnect, so events missed during
-the gap can arrive if they are still in history. It skips a **replayed** event (`replay: true`) whose `msgId`
-it has already delivered, so a reconnect doesn't show old events twice. Live events are never filtered.
-Missing, empty, and `"0"` ids are never skipped.
+Replay is off by default. With `new TikLive({ replay: true })` the client requests recent events on
+the first connection and every reconnect. It remembers the last 1,000 distinct replayable `msgId`s and
+skips replayed events whose IDs it remembers. It never filters live events or events with missing, empty
+or `"0"` IDs. There is no resume cursor. Events outside the server's history can be lost during a gap.
 
 ### Shortcut URL
 
@@ -132,35 +133,36 @@ Errors don't close the connection.
 
 ## REST API
 
-All routes except `/api/health` go through the Host, Origin and token checks above. The exceptions
-are `/media/:file` and the static files: they aren't guarded, because OBS loads them as plain
-`<img>`, `<audio>` and `<video>` sources and can't send headers.
-Responses are JSON. Errors look like `{"error": "message"}`.
+The Host, Origin and token checks cover `/ws` and `/api/*` except `/api/health`. Uploaded files
+(`/media/:file`), `/tiklive.js` and static pages are accessible without these checks. Anyone with the URL
+and network access to the server can load an upload.
 
-| Method and path                                | Success                                | Notes                                                                                                                                                                                                    |
-| ---------------------------------------------- | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/health`                              | `200 {ok: true, protocolVersion}`      | No auth, no Host or Origin check                                                                                                                                                                         |
-| `GET /api/sessions`                            | `200 {sessions: SessionInfo[]}`        | Only sessions that are running                                                                                                                                                                           |
-| `GET /api/sessions/:username`                  | `200 SessionStatus`                    | `404` if no session is running for that streamer                                                                                                                                                         |
-| `PUT` or `POST /api/sessions/:username`        | `200 SessionStatus & {watching: true}` | Keeps the session running until `DELETE`. Same as `--watch`                                                                                                                                              |
-| `DELETE /api/sessions/:username`               | `200 {ok: true}`                       | Stops watching. The session still closes after its subscribers leave and the idle timeout passes                                                                                                         |
-| `POST /api/sessions/:username/simulate`        | `200 {ok: true, event}`                | Injects an event as if TikTok sent it. Needs a running session                                                                                                                                           |
-| `GET /api/gifts`                               | `200 {gifts: GiftInfo[]}`              | TikTok's gift catalog, sorted by price. Cached for an hour. `502` if TikTok's lookup fails                                                                                                               |
-| `GET /api/rules`                               | `200 RuleSet`                          | The action rules and their `revision`                                                                                                                                                                    |
-| `PUT /api/rules`                               | `200 RuleSet`                          | Body is a `RuleSet` whose `revision` is the one you last read. `409` if the rules changed since. Up to 1 MB                                                                                              |
-| `POST /api/rules/:id/test`                     | `200 {ok: true, action}`               | Body `{username}`. Fires rule `:id` once, with a sample event, for a streamer with a running session. The action has `test: true`. `404` if either is missing                                            |
-| `GET /api/media`                               | `200 {media: MediaItem[]}`             | Uploaded files, newest first                                                                                                                                                                             |
-| `POST /api/media`                              | `201 MediaItem`                        | Raw file bytes. `Content-Type` is the file's type, and `X-File-Name` its percent-encoded name. Up to 25 MB. Needs `--data-dir`                                                                           |
-| `PATCH /api/media/:id`                         | `200 MediaItem`                        | Body `{name}` (1 to 200 characters). Renames the item for display. Its file and `url` stay the same. `404` if no such item                                                                               |
-| `DELETE /api/media/:id`                        | `200 {ok: true}`                       | `404` if no such item                                                                                                                                                                                    |
-| `GET /api/sounds/search?q=&page=`              | `200 SoundSearchResponse`              | Searches myinstants.com. `q` is 1 to 100 characters, `page` 1 to 50. Cached for 10 minutes. `400` for a bad `q`, `502` if MyInstants fails                                                               |
-| `POST /api/media/import`                       | `201 MediaItem`                        | Body `{url, name?}`. Copies a MyInstants sound (`https://www.myinstants.com/media/sounds/<file>.mp3`) into the library. `400` for any other URL, `502` if the download fails, `503` without `--data-dir` |
-| `GET /api/sessions/:username/points`           | `200 PointsLeaderboard`                | Viewer points, best first. Query: `limit` 1 to 200 (default 50), `offset` (default 0), `q` (name or @handle, up to 100 characters). Works without a running session                                      |
-| `DELETE /api/sessions/:username/points`        | `200 {ok: true}`                       | Sets every viewer's points to 0. The settings stay                                                                                                                                                       |
-| `PUT /api/sessions/:username/points/settings`  | `200 PointsSettings`                   | Body is the whole `PointsSettings` (see below). `400` if a value is missing, not a whole number, or out of range                                                                                         |
-| `GET /api/sessions/:username/points/:userId`   | `200 ViewerPoints`                     | `404` if the viewer has no points                                                                                                                                                                        |
-| `PATCH /api/sessions/:username/points/:userId` | `200 ViewerPoints`                     | Body `{delta}` or `{set}`, a whole number, not both. The total never goes below 0. `404` if the viewer has no points. Written to disk before the reply                                                   |
-| `GET /media/:file`                             | `200` the file                         | Not guarded (see above). Cached for a year. `Range` requests (for seeking in video) work on Bun. On Node the whole file is sent                                                                          |
+API responses are JSON. Errors look like `{"error": "message"}`.
+
+| Method and path                                | Success                                | Notes                                                                                                                                                                                                        |
+| ---------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /api/health`                              | `200 {ok: true, protocolVersion}`      | No auth, no Host or Origin check                                                                                                                                                                             |
+| `GET /api/sessions`                            | `200 {sessions: SessionInfo[]}`        | Only sessions that are running                                                                                                                                                                               |
+| `GET /api/sessions/:username`                  | `200 SessionStatus`                    | `404` if no session is running for that streamer                                                                                                                                                             |
+| `PUT` or `POST /api/sessions/:username`        | `200 SessionStatus & {watching: true}` | Keeps the session running until `DELETE`. Same as `--watch`                                                                                                                                                  |
+| `DELETE /api/sessions/:username`               | `200 {ok: true}`                       | Stops watching. The session still closes after its subscribers leave and the idle timeout passes                                                                                                             |
+| `POST /api/sessions/:username/simulate`        | `200 {ok: true, event}`                | Injects an event as if TikTok sent it. Needs a running session                                                                                                                                               |
+| `GET /api/gifts`                               | `200 {gifts: GiftInfo[]}`              | TikTok's gift catalog, sorted by price. Cached for an hour. `502` if TikTok's lookup fails                                                                                                                   |
+| `GET /api/rules`                               | `200 RuleSet`                          | The action rules and their `revision`                                                                                                                                                                        |
+| `PUT /api/rules`                               | `200 RuleSet`                          | Body is a `RuleSet` whose `revision` is the one you last read. `409` if the rules changed since. Up to 1 MB                                                                                                  |
+| `POST /api/rules/:id/test`                     | `200 {ok: true, action}`               | Body `{username}`. Fires rule `:id` once, with a sample event, for a streamer with a running session. The action has `test: true`. `404` if either is missing                                                |
+| `GET /api/media`                               | `200 {media: MediaItem[]}`             | Uploaded files, newest first                                                                                                                                                                                 |
+| `POST /api/media`                              | `201 MediaItem`                        | Raw file bytes. `Content-Type` is the file's type, and `X-File-Name` its percent-encoded name. Up to 25 MB. Requires a data directory                                                                        |
+| `PATCH /api/media/:id`                         | `200 MediaItem`                        | Body `{name}` (1 to 200 characters). Renames the item for display. Its file and `url` stay the same. `404` if no such item                                                                                   |
+| `DELETE /api/media/:id`                        | `200 {ok: true}`                       | `404` if no such item                                                                                                                                                                                        |
+| `GET /api/sounds/search?q=&page=`              | `200 SoundSearchResponse`              | Searches myinstants.com. `q` is 1 to 100 characters, `page` 1 to 50. Cached for 10 minutes. `400` for a bad `q`, `502` if MyInstants fails                                                                   |
+| `POST /api/media/import`                       | `201 MediaItem`                        | Body `{url, name?}`. Copies a MyInstants sound (`https://www.myinstants.com/media/sounds/<file>.mp3`) into the library. `400` for any other URL, `502` if the download fails, `503` without a data directory |
+| `GET /api/sessions/:username/points`           | `200 PointsLeaderboard`                | Viewer points, best first. Query: `limit` 1 to 200 (default 50), `offset` (default 0), `q` (name or handle without `@`, up to 100 characters). Works without a running session                               |
+| `DELETE /api/sessions/:username/points`        | `200 {ok: true}`                       | Deletes all viewer records for the streamer, keeping the earning settings                                                                                                                                    |
+| `PUT /api/sessions/:username/points/settings`  | `200 PointsSettings`                   | Body is the whole `PointsSettings` (see below). `400` if a value is missing, not a whole number, or out of range                                                                                             |
+| `GET /api/sessions/:username/points/:userId`   | `200 ViewerPoints`                     | `404` if the viewer has no record                                                                                                                                                                            |
+| `PATCH /api/sessions/:username/points/:userId` | `200 ViewerPoints`                     | Body `{delta}` or `{set}`, a whole number, not both. The total never goes below 0. `404` if the viewer has no record. Written to disk before the reply                                                       |
+| `GET /media/:file`                             | `200` the file                         | Not guarded (see above). Cached for a year. `Range` requests (for seeking in video) work on Bun. On Node the whole file is sent                                                                              |
 
 Status codes used across these routes:
 
@@ -176,7 +178,7 @@ Status codes used across these routes:
 | `415`  | Body isn't JSON where JSON is required (simulate, rules, the test and import endpoints, points), or an upload of a type that isn't allowed          |
 | `500`  | Rules, the media index or the points couldn't be saved                                                                                              |
 | `502`  | MyInstants couldn't be reached, or returned an error or a file that isn't an audio file (sound search, import), or TikTok's lookup failed (gifts)   |
-| `503`  | Uploads and imports are turned off because the server has no `--data-dir`                                                                           |
+| `503`  | Uploads and imports are turned off when an embedded server has no `dataDir`                                                                         |
 
 ### Simulate body
 
@@ -272,7 +274,7 @@ interface SessionStatus {
   roomId?: string;
   title?: string;
   owner?: { userId; uniqueId; nickname; profilePictureUrl; followerCount };
-  liveSince?: number; // unix ms when the current connection started
+  liveSince?: number; // unix ms when this session connected. Preserved across network reconnects
   streamStartedAt?: number; // unix ms when TikTok says the stream started. Doesn't reset on reconnect
   coverUrl?: string; // stream cover image URL
   error?: string; // set in the "error" state
@@ -339,10 +341,10 @@ The schemas are in [`packages/contracts/src/rules.ts`](../packages/contracts/src
   and `PUT` send a JSON description of the action:
   `{rule: {id, name}, event, user: {userId, uniqueId, nickname} | null, vars, timestamp}`, where `event` is
   the event type (`like` for likes milestones) and `vars` holds every template variable. The server sends
-  these requests, not the browser player, and the player skips the step.
+  these requests and the player skips the step. See [webhook limits](./user/actions.md#webhook-steps).
 - **`RuleSet`**: `{revision, rules}`, at most 200 rules. `revision` goes up on every save.
-- **`FiredAction`**: `id`, `ruleId`, `ruleName`, `timestamp`, `user` (when there is one), `test`, and
-  `steps` with the placeholders already filled in.
+- **`FiredAction`** includes `id`, `ruleId`, `ruleName`, `timestamp` and `steps` with placeholders filled in.
+  `user` and `test` are optional.
 - **`MediaItem`**: `id`, `name`, `kind` (`image`, `video` or `audio`), `contentType`, `size`, `url`
   and `createdAt`.
 
@@ -350,7 +352,7 @@ A media step's `url` is either `/media/<file>` (a file uploaded to this server) 
 Other schemes, such as `javascript:` and `data:`, are rejected. Uploads can be PNG, JPEG, GIF, WebP,
 MP4, WebM, MP3, WAV, OGG or M4A, up to 25 MB. SVG isn't allowed.
 
-Sound search reads myinstants.com on the user's behalf; nothing is sent there unless someone searches or imports.
+Search sends the query to MyInstants. Previewing a result loads the sound from MyInstants.
 `POST /api/media/import` copies a found sound into the media library, so rules keep working without the site.
 
 Viewer points are per streamer. `PointsLeaderboard` is `{settings, viewers, total}`, where `total` counts the
@@ -389,18 +391,11 @@ with `PUT /api/rules`, sending the `revision` you last read. A save based on an 
   `/api/health` reports it too.
 - A **breaking** change bumps the version. Breaking means removing or renaming a field or
   type, making an optional field required, or changing what a field means.
-- **Additive** changes don't bump it. Examples: a new optional field, or a new event type.
-  Clients must ignore unknown fields and event types. The browser client already does.
-- Actions (the `action` message, the `actions` subscribe option, `actions=1`, and the `/api/rules`,
-  `/api/media`, `/api/media/import`, `/api/sounds/search` and `/media/:file` routes) was an additive change, so `PROTOCOL_VERSION` stays at 1.
-  So were `PATCH /api/media/:id`, the follow fields on `LiveUser`, the `goal`, `treasureChest`
-  and `poll` events and
-  `LiveUser.gifterLevel`, and the
-  rule additions: the `join` trigger, the `friends` audience, `minFollowers` and `oncePerStream`, and the `{followers}` placeholder.
-  The `webhook` step is another additive rule change, so `PROTOCOL_VERSION` stays at 1. Older players skip the
-  step kind they don't know.
-- `SessionStatus.hlsUrl` was removed with the dashboard's video preview. It was always optional, so clients
-  already handled it being missing, and `PROTOCOL_VERSION` stays at 1.
+- **Additive** changes such as a new optional field or event type keep the same version.
+  The browser client ignores unknown message types but forwards events to `"*"` handlers.
+  Clients should tolerate unknown fields and event types.
+- Version 1 added actions, media, viewer points and new event types. Clients may also see older servers
+  send the optional `SessionStatus.hlsUrl` field, which the server stopped sending when video preview was removed.
 - The browser client (`packages/client`) checks `hello.protocolVersion` against its own
   constant and logs one warning on a mismatch. It doesn't refuse to connect.
 - When the version changes, update `PROTOCOL_VERSION`, this document, and the client together.

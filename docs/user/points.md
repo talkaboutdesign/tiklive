@@ -24,11 +24,11 @@ Every number below is a setting you can change on the Viewers page. Defaults are
 
 Notes:
 
-- Only whole numbers are allowed. A setting can't be negative.
+- Only whole numbers are allowed. Likes per point must be at least 1. Other settings can be 0.
 - The chat cooldown is per viewer. With a cooldown of 0, every chat message earns the chat points.
 - Chat messages are counted even when they don't earn points, so the **Messages** column is the viewer's total.
 - Questions, emotes and viewer counts don't earn points.
-- A viewer whose user id TikTok doesn't send is skipped.
+- Viewers with an empty user ID or the ID `"0"` are skipped.
 - Points start counting when the server sees the event. Events that happen while tiklive isn't connected
   aren't counted, the same as the rest of the overlays.
 
@@ -39,11 +39,16 @@ Changing a setting applies to points earned from then on. It doesn't change poin
 The page lists viewers from highest to lowest points. Each row shows the rank, name and @handle, points,
 coins, chat messages and when the viewer was last seen. The list refreshes every 10 seconds while the page is open.
 
-- **Search** matches a name or @handle, ignoring case. Ranks then count among the matching viewers.
+- **Search** matches a name or handle without the `@`, ignoring case. Ranks count among the matching viewers.
 - **Load more** shows the next 50 viewers.
 - **Adjust**: type an amount and press **+** to add points or **−** to take them away. A viewer's points never go below 0.
 - **How viewers earn points**: the settings above. Press **Save settings**.
-- **Reset all points**: sets every viewer back to 0. Settings stay. This can't be undone, and asks you to confirm first.
+- **Reset all points** asks for confirmation, then deletes every viewer record for this streamer, including
+  points, coins, message counts and first and last seen times. The leaderboard starts empty and viewers
+  return as new events arrive. Your earning settings stay. You can't undo a reset.
+
+To keep one viewer's record and clear only their balance, send `{"set": 0}` to
+`PATCH /api/sessions/:username/points/:userId`.
 
 ## Show points on the dashboard and in OBS
 
@@ -59,14 +64,16 @@ Add `&token=…` if the server runs with `--token`. See [overlays](./overlays.md
 
 ## Where points are kept
 
-With `--data-dir`, each streamer's points are in `<data-dir>/points/<streamer>.json`. While a stream is busy,
-the server writes them about every 5 seconds, not after every event, and it writes them again when it stops.
+The CLI saves each streamer's points in `~/.tiklive/points/<streamer>.json` by default. Change the base
+directory with `--data-dir` or `TIKLIVE_DATA_DIR`. The server writes changes about every five seconds
+and once more when it stops.
 Changes you make on the Viewers page (settings, adjustments and resets) are written at once.
 
-Without a data directory, points are kept in memory and are lost when the server stops.
+If you embed the server without `dataDir`, points stay in memory and are lost when the server stops.
 
-If a points file can't be read, it's moved aside as `<streamer>.json.broken-<time>` and that streamer starts
-with no points. The other streamers aren't affected.
+If a file contains invalid JSON or fails validation, the server tries to move it aside as
+`<streamer>.json.broken-<time>`. For other read errors it logs a warning. In either case that streamer
+starts with no points. Other streamers aren't affected.
 
 ## Use points from the API
 

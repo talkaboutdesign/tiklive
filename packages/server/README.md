@@ -11,7 +11,9 @@ npx tiklive                      # run the server; dashboard at http://127.0.0.1
 npm install tiklive effect       # as a library (effect is a peer dependency)
 ```
 
-Open http://127.0.0.1:8080/ and type `demo` as the username to get fake events. Options: `npx tiklive --help`.
+Open http://127.0.0.1:8080/ and type `demo` as the username to get fake events. The **Overlays** page
+has OBS URLs for chat, alerts, the goal bar, timer, leaderboard, spin wheel and actions player.
+Run `npx tiklive --help` for CLI options.
 
 ## Import map
 
@@ -36,6 +38,8 @@ Before, these were `@tiklive/server` (now `tiklive`), `@tiklive/server/node` and
 - [Run the server](https://github.com/talkaboutdesign/tiklive/blob/main/docs/user/server.md): CLI options, tokens, security, embedding
 - [Library](https://github.com/talkaboutdesign/tiklive/blob/main/docs/user/library.md): connector, client, contracts, testing, events
 - [Overlays](https://github.com/talkaboutdesign/tiklive/blob/main/docs/user/overlays.md)
+- [Actions and webhooks](https://github.com/talkaboutdesign/tiklive/blob/main/docs/user/actions.md)
+- [Viewer points](https://github.com/talkaboutdesign/tiklive/blob/main/docs/user/points.md)
 - [Wire protocol](https://github.com/talkaboutdesign/tiklive/blob/main/docs/PROTOCOL.md)
 
-Licensed under MIT.
+Licensed under MIT. Copyright 2026 [@talkaboutdesign](https://x.com/talkaboutdesign).

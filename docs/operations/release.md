@@ -23,7 +23,8 @@ bun run changeset        # pick the bump (patch, minor or major) and write a one
 Commit the generated `.changeset/*.md` file. Only `tiklive` is versioned. The workspace packages `contracts`,
 `core` and `client` are private, so Changesets ignores them and they're bundled into `tiklive`.
 
-A PR without a changeset (docs, CI, tests) doesn't release anything when it merges.
+Changes limited to repository docs, CI or tests usually need no changeset. The package README,
+license and bundled overlays ship with `tiklive`, so include a changeset when editing them.
 
 ## Nightly
 
@@ -73,9 +74,8 @@ To change what the stable release contains, change what's on `main` and wait for
 
 Useful commands:
 
-- `bun run release -- --dry-run` packs the package and shows what would be published, without publishing.
-- A version with a prerelease suffix publishes under a dist-tag named after it: `0.6.0-nightly.*` under `nightly`,
-  `0.3.0-next.1` under `next`.
+- Run `bun run build` first. Then `bun run release -- --dry-run` checks the registry and packs any unpublished version without publishing it.
+- A prerelease uses its identifier as the npm dist-tag. For example, `X.Y.Z-nightly.<timestamp>` uses `nightly`.
 
 ## Environment and secrets
 
@@ -85,32 +85,8 @@ reviewers, and only the maintainer can push to `main`. Publishing needs no secre
 npm's trusted publisher for `tiklive` is set to GitHub repository `talkaboutdesign/tiklive`, workflow
 `release.yml`, environment `release`, and allows direct publishing (not stage-only).
 
-## One-time migration: the rename to `tiklive`
+## Earlier package names
 
-The four `@tiklive/*` packages (`server`, `core`, `contracts`, `client`) became one package, `tiklive`. Do these
-steps once, in order.
-
-1. **First publish of `tiklive`, by hand, before the next release.** npm can only attach a trusted publisher to
-   a package that already exists. Right after this change merges, and before running **Release**, publish the
-   current version (`0.3.0`) from an up-to-date `main`:
-
-   ```sh
-   bun install && bun run build
-   bun run release --otp=123456     # the 2FA code from your authenticator app
-   ```
-
-   Don't publish a newer version by hand: the Release workflow only creates the GitHub Release when it publishes
-   the version itself.
-
-2. **Add the trusted publisher** on npmjs.com for the `tiklive` package: GitHub repository
-   `talkaboutdesign/tiklive`, workflow `release.yml`, environment `release`.
-3. **Deprecate the old packages**, so installs point to the new name:
-
-   ```sh
-   npm deprecate @tiklive/server "Moved to tiklive"
-   npm deprecate @tiklive/core "Moved to tiklive"
-   npm deprecate @tiklive/contracts "Moved to tiklive"
-   npm deprecate @tiklive/client "Moved to tiklive"
-   ```
-
-The import map (old name → new name) is in [library.md](../user/library.md#migrating-from-the-old-packages).
+The former `@tiklive/*` packages are now subpaths of `tiklive`. The
+[import map for existing users](../user/library.md#migrating-from-the-old-packages) lists each replacement.
+Use the release workflow above for all releases.

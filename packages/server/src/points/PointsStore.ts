@@ -41,7 +41,7 @@ export class PointsStore extends Context.Service<
   {
     /** Adds the points this event is worth to its user, for this streamer. Never fails. */
     readonly record: (username: string, event: LiveEvent) => Effect.Effect<void>;
-    /** One viewer's totals. None when the viewer has no points yet. */
+    /** One viewer's totals. None when the viewer has no record. */
     readonly get: (username: string, userId: string) => Effect.Effect<Option.Option<ViewerPoints>>;
     readonly leaderboard: (username: string, page: LeaderboardPage) => Effect.Effect<PointsLeaderboard>;
     readonly settings: (username: string) => Effect.Effect<PointsSettings>;
@@ -50,7 +50,7 @@ export class PointsStore extends Context.Service<
       settings: PointsSettings,
     ) => Effect.Effect<PointsSettings, PointsWriteError>;
     /**
-     * Changes one viewer's points, never below 0. None when the viewer has no points yet.
+     * Changes one viewer's points, never below 0. None when the viewer has no record.
      * Written to disk before it returns.
      */
     readonly adjust: (
@@ -58,7 +58,7 @@ export class PointsStore extends Context.Service<
       userId: string,
       change: PointsChange,
     ) => Effect.Effect<Option.Option<ViewerPoints>, PointsWriteError>;
-    /** Clears every viewer's points for this streamer. Settings stay. Written to disk before it returns. */
+    /** Deletes all viewer records for this streamer, keeping the settings. Persisted before it returns. */
     readonly reset: (username: string) => Effect.Effect<void, PointsWriteError>;
   }
 >()("@tiklive/server/PointsStore") {}

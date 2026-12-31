@@ -55,9 +55,10 @@ the socket.
 Other exports:
 
 - `TikTokWeb`: the service behind the room lookup (`getRoomStatus`) and the gift catalog (`getGifts`).
-  `TikTokWeb.layer()` uses `fetch`. `TikTokWeb.layerWith()` takes your own `HttpClient`, for example a proxy.
-- `decodeLiveEvent(rawMessage)` and `isSupportedMethod(method)`: decode a raw webcast message yourself, for
-  types tiklive doesn't normalize (see `includeRaw`).
+  `TikTokWeb.layer()` uses `fetch`. With `TikTokWeb.layerWith()`, provide an `HttpClient` layer of your own.
+- `isSupportedMethod(method)` checks whether a decoder exists. `decodeLiveEvent(rawMessage)` returns a
+  normalized event or `undefined` for unsupported methods and skipped variants. Set `includeRaw: true` on
+  `LiveConnection.connect` to handle those messages yourself.
 - `demoEvents`: an endless stream of fake events, for building overlays without a live stream.
 - Types: `LiveEvent`, `LiveEventOf`, `LiveEventType`, `LiveUser`, `RawMessage`, `RoomStatus`.
 
@@ -107,20 +108,16 @@ Options. Every option is optional:
 Handlers:
 
 - `live.on(type, handler)` returns a function that removes the handler.
-- Event types (`chat`, `gift`, `like`, `follow`, `share`, `join`, `subscribe`, `question`, `emote`, `viewers`,
-  `streamEnd`) get `(event, meta)`. `meta` has `replay` and `username`.
+- Every [event type](#events) gets `(event, meta)`. `meta` has `replay` and `username`.
 - `"*"` gets every event.
-- `"status"`, `"hello"`, `"error"`, `"open"` and `"close"` get their own payloads.
+- `"status"`, `"hello"` and `"error"` receive the current status, greeting and error message respectively.
+  `"open"` and `"close"` receive no arguments.
 - `"action"` gets `(action, meta)` when the `actions` option is on: a `FiredAction` with the rule's steps
   filled in. `meta` has `username`. Actions don't reach `"*"`.
 - A handler that throws is logged with `console.error`, and the other handlers still run.
-- With `replay`, a reconnect asks for recent events again, recovering missed events still in history.
-  Within one subscription, the server delivers each publication matching the event filter once, as replay
-  or live, subject to sliding-buffer loss for slow subscribers. Queued events evicted from history during
-  setup, likes, and viewer-count updates still arrive live, after replay; they may be older than the replay.
-  Separate publications remain distinct even if they reuse an object or `msgId`. A replayed event whose
-  `msgId` the client already delivered (the last 1000 replayable ids are remembered) is skipped, so it
-  doesn't show twice. The client never filters live events. Missing, empty, and `"0"` ids are never skipped.
+- Replay is off by default. With `replay: true` the client requests recent events on each connection
+  and skips replayed IDs it remembers. The server keeps up to 50 events by default, excluding likes and
+  viewer counts. See [replay and ordering](../PROTOCOL.md#replay) for the limits.
 
 `live.gifts()` returns the gift catalog (`GiftInfo[]`: `giftId`, `name`, `diamondCount`, `imageUrl`,
 `streakable`, sorted by price). It fetches `/api/gifts` from the same server, with the same token. The server
@@ -137,8 +134,9 @@ Event and wire-protocol schemas. Each schema is an [Effect `Schema`](https://eff
 runtime validator and as the source of the TypeScript types.
 
 - Events: `LiveEvent`, one schema per event type (`ChatEvent`, `GiftEvent`, ...), and `LIVE_EVENT_TYPES`.
-- Protocol: `ClientMessage` (subscribe, unsubscribe), `ServerMessage` (hello, event, status, error),
+- Protocol: `ClientMessage` (subscribe, unsubscribe), `ServerMessage` (hello, event, status, action, error),
   `SessionStatus`, `SessionStats`, and `PROTOCOL_VERSION`.
+- Actions and points include `RuleSet`, `FiredAction`, `MediaItem`, `PointsSettings`, `ViewerPoints` and `PointsLeaderboard`.
 - Helpers: `normalizeUsername("@SomeOne")` returns `"someone"`, and `Username` is the validated handle schema.
 
 ```ts
@@ -170,8 +168,9 @@ Test with `TestClock` for anything that depends on time, not real sleeps.
 Each event has `type`, `timestamp` (unix ms), and usually `msgId`. Users look like this:
 
 ```ts
-{ userId, uniqueId /* @handle */, nickname, profilePictureUrl,
-  isModerator?, isSubscriber?, isFollower?, isGifter?, gifterLevel? }
+{ userId, uniqueId /* handle without @ */, nickname, profilePictureUrl,
+  isModerator?, isSubscriber?, isFollower?, isGifter?, gifterLevel?,
+  followerCount?, followingCount?, followStatus? /* "none" | "follower" | "friend" */ }
 ```
 
 | `type`                      | Fields                                                                                                                            |

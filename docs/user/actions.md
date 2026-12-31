@@ -36,17 +36,21 @@ Presets are one-click starting points. Each one fills in a complete action.
   it straight away, then opens it in the editor so you can change it. Once you have actions, a **Start from a
   preset** line sits under the list.
 
-| Preset                               | Trigger                                             | Step                                                                  |
-| ------------------------------------ | --------------------------------------------------- | --------------------------------------------------------------------- |
-| Read chat aloud — friends only       | Any chat message, from friends                      | Say "{nickname} says {comment}", 10 s per-viewer cooldown             |
-| Read chat aloud — followers, no spam | Any chat message, from followers with 50+ followers | Say "{nickname} says {comment}", 15 s per-viewer cooldown             |
-| Welcome friends                      | Join, from friends, once per stream                 | Say "Welcome back {nickname}!"                                        |
-| Thank gifters                        | Gift, at least 1 coin                               | Say "Thank you {nickname} for {count} {giftName}!"                    |
-| Celebrate big gifts                  | Gift, at least 100 coins                            | Say "Wow, {nickname} sent {giftName}!"                                |
-| New follower                         | Follow                                              | Say "Thanks for the follow, {nickname}!"                              |
-| Answer !points                       | Chat command `!points`                              | Say "{nickname}, you have {points} points!", 30 s per-viewer cooldown |
-| !hello chat command                  | Chat command `!hello`                               | Say "Hello {nickname}!", 30 s per-viewer cooldown                     |
-| Every 1,000 likes                    | Likes, every 1000                                   | Say "We just hit {likes} likes!"                                      |
+| Preset                               | Trigger                                    | Step                                                                  |
+| ------------------------------------ | ------------------------------------------ | --------------------------------------------------------------------- |
+| Read chat aloud — friends only       | Any chat message, from friends             | Say "{nickname} says {comment}", 10 s per-viewer cooldown             |
+| Read chat aloud — followers, no spam | Any chat message from a follower or friend | Say "{nickname} says {comment}", 15 s per-viewer cooldown             |
+| Welcome friends                      | Join, from friends, once per stream        | Say "Welcome back {nickname}!"                                        |
+| Thank gifters                        | Gift, at least 1 coin                      | Say "Thank you {nickname} for {count} {giftName}!"                    |
+| Celebrate big gifts                  | Gift, at least 100 coins                   | Say "Wow, {nickname} sent {giftName}!"                                |
+| New follower                         | Follow                                     | Say "Thanks for the follow, {nickname}!"                              |
+| Answer !points                       | Chat command `!points`                     | Say "{nickname}, you have {points} points!", 30 s per-viewer cooldown |
+| !hello chat command                  | Chat command `!hello`                      | Say "Hello {nickname}!", 30 s per-viewer cooldown                     |
+| Every 1,000 likes                    | Likes, every 1000                          | Say "We just hit {likes} likes!"                                      |
+
+The **followers, no spam** preset shows a minimum of 50 followers in the editor. Everyone who qualifies
+for this audience already follows you, so the minimum has no effect. The 15-second cooldown limits how
+often each viewer's messages are read aloud.
 
 ### Triggers
 
@@ -60,8 +64,9 @@ Presets are one-click starting points. Each one fills in a complete action.
 - **Join.** Fires when a viewer joins the stream. **From** and **Minimum followers** work as on chat. By default
   each viewer triggers it once per stream. Turn off **Once per viewer per stream** to run it every time someone
   joins. See [Once per stream](#once-per-stream) for when the list resets.
-- **Likes.** Fires each time the stream's like count passes another multiple of the number you enter, so
-  "every 1000" fires at 1,000, 2,000 and so on.
+- **Likes.** Fires when the stream reaches a multiple of the number you enter. If one update crosses several
+  milestones, the rule fires up to three times with `{likes}` set to the highest milestone reached.
+  Milestones skipped during a cooldown don't fire later.
 
 ### Who may trigger
 
@@ -96,7 +101,7 @@ from a queue, one after another.
 
 - **Play sound.** Pick a sound and set the volume. Find it with the sound picker described below.
 - **Show image or video.** Pick an image (PNG, JPG, GIF, WebP) or a video (MP4, WebM). Set how long it stays
-  on screen, in seconds. Leave it empty to show an image for 5 seconds, or a video for its full length. Add a
+  on screen, in seconds. By default, images show for 5 seconds and videos play until they end or reach 60 seconds. Add a
   caption if you want. The volume only appears for videos.
 - **Say something.** Type what to say, then speak it with **Preview**. Use the variable buttons to insert
   placeholders. The list depends on the trigger (see below). Choose a voice from the ones on your computer,
@@ -169,10 +174,11 @@ Streamer.bot, a Minecraft plugin, Home Assistant or Zapier.
   other body is plain text, sent exactly as you wrote it with
   values inserted as-is. A body with no placeholders is sent as JSON if it parses.
 
-The request comes from the computer running tiklive, not from OBS or the browser. So a LAN address such as
-`http://192.168.1.20:8080/...` works, and `127.0.0.1` means the computer running tiklive. A webhook step can
-run next to the other steps; if it fails or takes longer than 5 seconds, the rest of the action still plays.
-tiklive doesn't retry, and it writes a warning to the server log. At most four requests run at once.
+The computer running tiklive sends webhooks even when the OBS player is closed. A LAN address such as
+`http://192.168.1.20:8080/...` works, and `127.0.0.1` means the computer running tiklive.
+The rest of the action plays independently. Up to four requests run at once, each with a five-second
+timeout and no retries. When 100 requests are running or waiting across all streamers, the server drops
+new requests and logs a warning.
 
 **Home Assistant.** Create an automation that starts from the **Webhook** trigger, with the webhook ID
 `tiklive-gift`. Then set the step to:
@@ -188,7 +194,7 @@ an ID that's hard to guess.
 `/DoAction` endpoint, with the body in the format Streamer.bot's HTTP documentation gives for the action you
 want to run. Check that documentation for the exact fields, since they depend on your version.
 
-Rules are stored on this computer, and the address and body are saved with them.
+The server saves the address and body with the rule.
 
 ### Cooldowns
 
@@ -229,10 +235,11 @@ They're kept in `~/.tiklive`, or in the folder you give with `--data-dir <dir>` 
 `TIKLIVE_DATA_DIR` environment variable). Uploads and sounds go in its `media` folder. See
 [Run the server](./server.md).
 
-Uploads need a data folder. Without one, the server turns uploads off and the library says so.
+If you embed the server without `dataDir`, rules stay in memory and uploads and sound imports are disabled.
+Anyone who can reach the server and knows an uploaded file's `/media/` URL can load it without a token.
 
-Uploads, pasted links and imported sounds are listed in the **Media library** at the bottom of the Actions page.
-It's collapsed until you open it. The **Media** page in the sidebar shows the whole library: play, rename and delete
+The **Media library** at the bottom of the Actions page lists uploads and imported sounds. Pasted links
+stay in the action and load from their original URL. On the **Media** page you can play, rename and delete
 files, upload by dropping them on the page, and see how many actions use each one. On **All** and **Sounds**, its
 search box works like the sound picker's: typing filters your files, and Enter also searches MyInstants. **Add**
 copies a result into your library.
@@ -250,6 +257,8 @@ settings for the tiklive page.
 - Images: PNG, JPG, GIF, WebP. Video: MP4, WebM. Sound: MP3, WAV, OGG, M4A. SVG and other types aren't allowed.
 - A rule can have up to 10 steps, and the server keeps up to 200 rules.
 - A webhook's address is up to 2,048 characters and its body up to 4,000. Each request times out after 5 seconds.
-- Step times: media stays on screen for up to 120 seconds. A scene switch can revert after up to an hour.
+- The editor accepts media durations from 0.5 to 120 seconds. The built-in player ends an action after
+  60 seconds at most and caps individual sounds at 30 seconds. Scene switches can revert independently
+  up to an hour later.
 - A step can also use a link to a file on the web (http or https) instead of an upload. The file has to stay
   online for the action to keep working.

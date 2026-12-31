@@ -1,5 +1,5 @@
 /**
- * Publishes every @tiklive/* package whose current version isn't on npm yet.
+ * Publishes tiklive when its current version isn't on npm yet. Private workspaces are skipped.
  *
  *   bun scripts/release.ts            # publish (what CI does; expects `bun run build` first)
  *   bun scripts/release.ts --dry-run  # pack and show what would be published

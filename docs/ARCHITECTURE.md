@@ -30,13 +30,13 @@ packages: `contracts`, `core` and `client`. They're exposed as subpaths (`tikliv
      overlays, dashboards   OBS, apps
 ```
 
-| Workspace package    | Published as        | Depends on                                         | Role                                                                                                                |
-| -------------------- | ------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `packages/contracts` | `tiklive/contracts` | `effect` (Schema only)                             | Event and protocol schemas. Types come from here.                                                                   |
-| `packages/core`      | `tiklive/core`      | contracts, `effect`                                | Talks to TikTok. Exposes the `LiveConnection` stream, the `TikTokWeb` service, errors, decoders, and a demo stream. |
-| `packages/server`    | `tiklive`           | core, contracts, client (for the bundle), `effect` | Shares sessions over HTTP and WebSocket. Ships the `tiklive` CLI.                                                   |
-| `packages/client`    | `tiklive/client`    | contracts (types only)                             | Browser and Node client. Built into one file with no runtime dependencies.                                          |
-| `examples/overlays`  | (not published)     | none at runtime                                    | Static HTML dashboard and OBS overlays. Served by the server with `--static`.                                       |
+| Workspace package    | Published as         | Depends on                                         | Role                                                                                                                |
+| -------------------- | -------------------- | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `packages/contracts` | `tiklive/contracts`  | `effect` (Schema only)                             | Event and protocol schemas. Types come from here.                                                                   |
+| `packages/core`      | `tiklive/core`       | contracts, `effect`                                | Talks to TikTok. Exposes the `LiveConnection` stream, the `TikTokWeb` service, errors, decoders, and a demo stream. |
+| `packages/server`    | `tiklive`            | core, contracts, client (for the bundle), `effect` | Shares sessions over HTTP and WebSocket. Ships the `tiklive` CLI.                                                   |
+| `packages/client`    | `tiklive/client`     | contracts (types only)                             | Browser and Node client. Built into one file with no runtime dependencies.                                          |
+| `examples/overlays`  | bundled in `tiklive` | `/tiklive.js`                                      | Dashboard and OBS overlays served by the CLI unless `--static` replaces them.                                       |
 
 The client's only import from contracts is types, so `dist/tiklive.js` contains no Effect code.
 
@@ -56,7 +56,7 @@ core/LiveConnection   decodeSocketFrame → RawMessage[]
 server/Session        one per streamer
   │                   • stats (likes, diamonds, follows, …) and status snapshot
   │                   • history: last 50 events, excluding likes and viewers
-  │                   • PubSub (sliding, 512 per subscriber): events + status
+  │                   • PubSub (sliding, 512 per subscriber): events + status + actions
   ▼
 server/SessionManager shares one Session per streamer (RcMap)
   │                   • acquire (per-socket) or watch (--watch / REST)
@@ -92,7 +92,7 @@ Two details matter for correctness:
 2. **Device cookie.** A plain `GET tiktok.com/` issues an anonymous `ttwid` cookie.
 3. **WebSocket.** Connects to `wss://webcast-ws.tiktok.com/webcast/im/ws_proxy/ws_reuse_supplement/` (falls back
    to `webcast-ws.us.tiktok.com`) with that cookie. It sends an `im_enter_room` frame, a heartbeat every 10
-   seconds, and an ack for each batch.
+   seconds, and acknowledgements for batches that request them and have a valid log ID.
 4. **Decoding.** Frames are protobuf envelopes holding gzipped batches of webcast messages (`WebcastChatMessage`,
    `WebcastGiftMessage`, and so on). A small hand-written decoder in [`packages/core/src/proto`](../packages/core/src/proto)
    reads only the fields overlays need, so new fields from TikTok don't break it.
@@ -189,8 +189,7 @@ subscribers. The cache uses weak publication keys, so it does not retain old mes
 action opt-in and replay handling still run per subscription; snapshots and replay envelopes are
 encoded separately.
 
-Built with `HttpRouter`. Every route except `/api/health` and the static files goes through a `guarded`
-wrapper, which does this in order:
+The `guarded` wrapper in `HttpRouter` checks `/ws` and the API routes except `/api/health` in this order.
 
 1. Host allowlist (blocks DNS rebinding)
 2. Origin check
@@ -199,13 +198,13 @@ wrapper, which does this in order:
 Static files get security headers and a Content-Security-Policy. Paths are resolved and checked
 to stay inside the static directory.
 
-Note what isn't guarded: static files and `/tiklive.js` are served without the token or Host check.
-They contain no session data. The API and WebSocket are the protected surface.
+Static files, `/tiklive.js`, `/media/:file` and `/api/health` bypass all three checks. The media
+library API requires the configured authorization, but a viewer with a file URL can load that file directly.
 
 ## Server composition (`server/server`)
 
 `Server.layer(options)` takes the `HttpRouter` routes and provides `SessionManager`, `RulesStore`,
-`MediaStore`, `PointsStore` and one `RuleEngine` shared by the sessions and the routes. `SessionManager` needs a
+`MediaStore`, `SoundSearch`, `PointsStore` and one `RuleEngine` shared by the sessions and the routes. `SessionManager` needs a
 TikTok connection layer. By default that's `LiveConnection.layer()`, which uses the runtime's global
 `fetch` and `WebSocket`. `ServerOptions.tiktok` replaces it, which is how you add a proxy or a fake in tests.
 
@@ -240,8 +239,8 @@ and players (`/overlays/actions.html`) only play what they're sent.
   Its optional `fireWithExtras` method resolves template extras lazily; custom engines that only implement
   `fire` keep working. It also sends the `webhook` steps of the actions it fires (`rules/webhook.ts`
   builds the requests). These go from the server, not the browser, so they can reach LAN addresses. They run in
-  fibers owned by the layer's scope, at most 4 at once, each with a 5 second timeout and no retries. `SessionManager` passes it to each session when it's in context, and
-  `Session` publishes the results as `Action` messages after the event. Test events from `/simulate` and
+  fibers owned by the layer's scope, at most four at once, each with a five-second timeout and no retries.
+  The engine drops new webhooks when 100 requests are waiting or running. `Session` publishes the results as `Action` messages after the event. Test events from `/simulate` and
   demo events go through the same path.
 - The WebSocket forwards `Action` messages only to subscriptions with `actions: true`. They skip the
   `events` filter and are never replayed, so a reconnecting player doesn't play old actions again.
@@ -254,19 +253,19 @@ when several players are open.
 `TikLive` is a plain class over the global `WebSocket`. It has no Effect, because overlays are plain
 browser pages and the client should stay small and dependency-free.
 Its types are imported from contracts and erased at build time. Reconnects use backoff, and every
-reconnect sends the subscription again.
+reconnect sends the subscription again. Only clients that opt into `replay: true` request history.
 
 ## Errors
 
 Errors are `Schema.TaggedError`s, so they serialize and pattern-match well:
 
-| Error                | Raised by      | Meaning                                                                                                 |
-| -------------------- | -------------- | ------------------------------------------------------------------------------------------------------- |
-| `UserNotFound`       | room lookup    | The account doesn't exist, or is hidden                                                                 |
-| `UserOffline`        | room lookup    | The account exists and isn't live. Internal: the stream turns it into `Disconnected` or a waiting state |
-| `TikTokRequestError` | HTTP calls     | Failed request, unexpected response, or rate limit (`rateLimited`, `status`)                            |
-| `SocketOpenFailed`   | socket         | No WebSocket host accepted the connection. Has `hosts`                                                  |
-| `ReconnectFailed`    | reconnect loop | Dropped and `maxAttempts` retries failed. Has `attempts` and `lastError`                                |
+| Error                | Raised by      | Meaning                                                                                              |
+| -------------------- | -------------- | ---------------------------------------------------------------------------------------------------- |
+| `UserNotFound`       | room lookup    | The account doesn't exist, or is hidden                                                              |
+| `UserOffline`        | room lookup    | An initial offline lookup fails the stream. A subsequent offline lookup ends it with `Disconnected`. |
+| `TikTokRequestError` | HTTP calls     | Failed request, unexpected response, or rate limit (`rateLimited`, `status`)                         |
+| `SocketOpenFailed`   | socket         | No WebSocket host accepted the connection. Has `hosts`                                               |
+| `ReconnectFailed`    | reconnect loop | Dropped and `maxAttempts` retries failed. Has `attempts` and `lastError`                             |
 
 `ConnectError` is the union of the ones a `connect` stream can fail with.
 
