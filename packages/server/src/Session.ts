@@ -66,6 +66,22 @@ const emptyStats = (): MutableStats => ({
   peakViewers: 0,
 });
 
+/** A reconnect can return fewer details than the first lookup for the same stream. */
+function updateRoom(previous: RoomStatus, current: RoomStatus): RoomStatus {
+  return {
+    ...previous,
+    ...current,
+    title: current.title || previous.title,
+    owner: {
+      userId: current.owner.userId || previous.owner.userId,
+      uniqueId: current.owner.uniqueId || previous.owner.uniqueId,
+      nickname: current.owner.nickname || previous.owner.nickname,
+      profilePictureUrl: current.owner.profilePictureUrl || previous.owner.profilePictureUrl,
+      followerCount: current.owner.followerCount || previous.owner.followerCount,
+    },
+  };
+}
+
 /** Starts a session that runs until the surrounding scope closes. */
 export const make = (
   username: string,
@@ -167,17 +183,24 @@ export const make = (
       switch (event._tag) {
         case "Connected":
           return Effect.suspend(() => {
-            room = event.room ?? room;
             // A new room means a new stream; reconnects to the same room keep running totals.
             const newStream = event.roomId !== roomId;
             const previousRoom = roomId;
             if (newStream) {
+              room = event.room;
               roomId = event.roomId;
               liveSince = Date.now();
               streamStartedAt = event.room?.streamStartedAt;
               stats = emptyStats();
               stats.viewers = event.room?.viewerCount ?? 0;
               stats.peakViewers = stats.viewers;
+            } else if (event.room) {
+              room = room ? updateRoom(room, event.room) : event.room;
+              streamStartedAt ??= event.room.streamStartedAt;
+              if (event.room.viewerCount > 0) {
+                stats.viewers = event.room.viewerCount;
+                stats.peakViewers = Math.max(stats.peakViewers, stats.viewers);
+              }
             }
             liveSince ??= Date.now();
             // TikTok doesn't always send streamEnd. Tell the rules the old stream is over, so per-stream

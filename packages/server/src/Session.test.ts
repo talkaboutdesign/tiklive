@@ -8,6 +8,7 @@ import * as Core from "@tiklive/core";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
+import * as TestClock from "effect/testing/TestClock";
 import { fakeTikTokWebLayer, fakeWebSocketLayer } from "@tiklive/core/testing";
 import * as Session from "./Session.ts";
 
@@ -315,6 +316,58 @@ describe("Session actions", () => {
       }).pipe(Effect.provide(liveLayer())),
     ),
   );
+
+  it.effect("fills in missing room details on reconnect and clears them for a new stream", () => {
+    const ws = fakeWebSocketLayer();
+    const sparse: Core.RoomStatus = {
+      roomId: "777",
+      isLive: true,
+      title: "",
+      viewerCount: 0,
+      owner: { userId: "42", uniqueId: "someone", nickname: "", profilePictureUrl: "", followerCount: 0 },
+    };
+    let room = sparse;
+    const web = Layer.succeed(Core.TikTokWeb.TikTokWeb)({
+      userAgent: "test",
+      getTtwid: () => Effect.succeed("ttwid"),
+      getGifts: () => Effect.succeed([]),
+      getRoomStatus: () => Effect.sync(() => room),
+    });
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const session = yield* Session.make("someone");
+        yield* TestClock.adjust("1 second");
+        expect((yield* session.status).state).toBe("live");
+        yield* session.inject(chat("hello"));
+        const reconnect = (next: Core.RoomStatus) =>
+          Effect.gen(function* () {
+            room = next;
+            const count = ws.sockets.length;
+            ws.sockets[count - 1]!.serverClose();
+            yield* TestClock.adjust("2 seconds");
+            expect(ws.sockets).toHaveLength(count + 1);
+            const snapshot = yield* session.status;
+            expect(snapshot.state).toBe("live");
+            return snapshot;
+          });
+        const details = {
+          title: "Hello",
+          streamStartedAt: TIMESTAMP,
+          coverUrl: "https://example.test/cover.webp",
+          owner: { ...sparse.owner, nickname: "Someone", followerCount: 1234 },
+        };
+        expect(yield* reconnect({ ...sparse, ...details, viewerCount: 42 })).toMatchObject(details);
+        expect(yield* reconnect(sparse)).toMatchObject({
+          ...details,
+          stats: { chats: 1, viewers: 42, peakViewers: 42 },
+        });
+        const next = yield* reconnect({ ...sparse, roomId: "888" });
+        expect(next).toMatchObject({ roomId: "888", title: "", stats: { chats: 0 } });
+        expect(next.streamStartedAt).toBeUndefined();
+        expect(next.coverUrl).toBeUndefined();
+      }).pipe(Effect.provide(Layer.mergeAll(web, ws.layer))),
+    );
+  });
 
   it.live("tells the actions hook a stream ended when a reconnect lands in a new room", () => {
     let room = "1";

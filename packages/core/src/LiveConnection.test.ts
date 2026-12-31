@@ -179,6 +179,19 @@ describe("LiveConnection.connect", () => {
     }),
   );
 
+  it.effect("rejects malformed explicit and custom room IDs before opening a socket", () =>
+    Effect.gen(function* () {
+      for (const { options, web } of [
+        { options: { roomId: "not-a-number" }, web: {} },
+        { options: {}, web: { roomId: "0" } },
+      ]) {
+        const { fiber, sockets } = yield* start(options, web);
+        expect((yield* Fiber.join(fiber).pipe(Effect.flip))._tag).toBe("TikTokRequestError");
+        expect(sockets).toHaveLength(0);
+      }
+    }),
+  );
+
   it.effect("fails with UserOffline when the room is not live on the first attempt", () =>
     Effect.gen(function* () {
       const { fiber, sockets } = yield* start({}, { live: false });
