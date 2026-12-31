@@ -1,5 +1,16 @@
 # @tiklive/server
 
+## 0.7.1
+
+### Patch Changes
+
+- [#56](https://github.com/talkaboutdesign/tiklive/pull/56) [`f11819b`](https://github.com/talkaboutdesign/tiklive/commit/f11819b4f38301302f1bf390fc236eb3a7bd5d89) Thanks [@talkaboutdesign](https://github.com/talkaboutdesign)! - Clarify the CLI help, viewer reset warning and action summaries. Link the copyright notice to
+  [@talkaboutdesign](https://x.com/talkaboutdesign) on X.
+
+- [#55](https://github.com/talkaboutdesign/tiklive/pull/55) [`ff501a7`](https://github.com/talkaboutdesign/tiklive/commit/ff501a7dc20bb0b56049059cd5e565b4cbfb1c0b) Thanks [@talkaboutdesign](https://github.com/talkaboutdesign)! - Verify room IDs from public pages when TikTok blocks room lookup, keep inconclusive results retryable, and preserve room details on reconnect.
+
+- [#57](https://github.com/talkaboutdesign/tiklive/pull/57) [`2eb754b`](https://github.com/talkaboutdesign/tiklive/commit/2eb754b3e4f9b38a3cb5e15f1c9b32a6117aeb7f) Thanks [@talkaboutdesign](https://github.com/talkaboutdesign)! - Update the Bun and Node adapters to Effect 4.2.2 and raise the minimum supported Effect version to 4.2.2.
+
 ## 0.7.0
 
 ### Minor Changes
