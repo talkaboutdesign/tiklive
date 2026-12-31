@@ -87,7 +87,8 @@ Two details matter for correctness:
 ## How it reaches TikTok
 
 1. **Room lookup.** `GET tiktok.com/api-live/user/room/?uniqueId=…` returns the current room ID and whether the
-   user is live. It needs no signature. If it fails, the public `tiktok.com/@user/live` page is read instead.
+   user is live. When the answer is inconclusive, tiklive checks the public LIVE and profile pages.
+   If it finds only a room ID, it checks that room's status using the unsigned webcast room info endpoint.
 2. **Device cookie.** A plain `GET tiktok.com/` issues an anonymous `ttwid` cookie.
 3. **WebSocket.** Connects to `wss://webcast-ws.tiktok.com/webcast/im/ws_proxy/ws_reuse_supplement/` (falls back
    to `webcast-ws.us.tiktok.com`) with that cookie. It sends an `im_enter_room` frame, a heartbeat every 10
@@ -113,12 +114,17 @@ skips it. That request also provides the resume cursor, which is why tiklive has
 
 Each connection attempt does three things:
 
-1. **Room lookup.** `GET https://www.tiktok.com/api-live/user/room/?uniqueId=…` returns the room ID
-   and whether the user is live. This call needs no signature. When it fails or is rate limited, the
-   lookup reads the same room data from the JSON embedded in the public `https://www.tiktok.com/@user/live`
-   page, which TikTok limits separately. If both fail, the API's error is reported: an empty body or
-   HTTP 429 becomes a `TikTokRequestError` with `rateLimited: true`. A not-found answer from the API
-   is final and skips the page.
+1. **Room lookup.** [The resolver](../packages/core/src/roomLookup.ts) checks the room API, then the
+   JSON in `/@user/live`, then `/@user`. It stops on an explicit ended status (4) or a live status (2)
+   with a valid room ID. An ended stream can still have an ID, and a live account's profile can have an
+   empty ID. If the resolver has an ID but no status, it calls
+   `GET https://webcast.tiktok.com/webcast/room/info/?aid=1988&room_id=…` once to verify the room and
+   read its title, viewer count, start time and cover. All lookups are unsigned and share one timeout.
+
+   Both the API and profile must report a missing account for `UserNotFound` to stop polling. Other
+   inconclusive results become a retryable `TikTokRequestError` with a message for each attempted source.
+   The error keeps the API's HTTP status and rate-limit flag (empty body or HTTP 429).
+
 2. **Device cookie.** A plain `GET https://www.tiktok.com/` returns an anonymous `ttwid` cookie.
    It's cached. If the socket later refuses to open, a fresh cookie is fetched once and the open
    is retried.
@@ -161,9 +167,10 @@ A session follows one streamer and runs until its scope closes.
 - **Other failures:** the session goes to `error` and retries after `pollInterval`.
 - **Demo:** the username `demo` runs `demoEvents` (fake events) instead of connecting.
 
-Stats update on each event. Stats reset when a new stream (room) starts, and survive reconnects to the
-same room. A status push is published at most once per second, and only when the stats changed. State
-changes publish immediately.
+Stats update on each event. Reconnecting to the same room preserves totals and fills in missing room
+details without clearing previously known ones. A new room starts with fresh stats and metadata.
+A status push is published at most once per second, and only when the stats changed. State changes
+publish immediately.
 
 ## Session manager (`server/SessionManager`)
 

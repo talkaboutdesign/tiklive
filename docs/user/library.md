@@ -39,12 +39,14 @@ LiveConnection.events("someone").pipe(
   and the WebSocket layer uses the runtime's global `WebSocket`.
 - Options: `roomId`, `wsHosts`, `includeHistory`, `includeRaw`, `reconnect`, `heartbeatInterval`,
   `idleTimeout`, `connectTimeout`. The connection timeout applies separately to room lookup, cookie requests
-  (including refresh) and each socket open. Unexpected room API errors remain retryable.
+  (including refresh) and each socket open. An explicit `roomId` must be a positive decimal int64 string.
 
 The stream fails with a typed error: `UserNotFound`, `UserOffline`, `TikTokRequestError`,
 `SocketOpenFailed` or `ReconnectFailed`, all in the `ConnectError` union. Each is a tagged error, so you can
 match one with `Effect.catchTag`. A stream that fails with `UserOffline` on its first attempt means the
-streamer isn't live.
+streamer isn't live. An incomplete lookup (including a profile with no room ID) raises a retryable
+`TikTokRequestError` when no source can confirm live or offline status. Only a missing account
+confirmed by both the room API and the profile page raises `UserNotFound`.
 
 Reconnects, backoff, de-duplication and the room lookup are handled for you. A socket that receives nothing
 for `idleTimeout` (default 30 seconds) counts as dropped and reconnects. Interrupting the stream closes

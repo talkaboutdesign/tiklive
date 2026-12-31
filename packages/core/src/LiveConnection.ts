@@ -30,6 +30,7 @@ import {
   type RawMessage,
 } from "./proto/frames.ts";
 import { decodeLiveEvent } from "./proto/messages.ts";
+import { isRoomId } from "./roomLookup.ts";
 import * as TikTokWebModule from "./TikTokWeb.ts";
 import { type RoomStatus, TikTokWeb } from "./TikTokWeb.ts";
 
@@ -241,7 +242,7 @@ const run = (
     const attempt = Effect.gen(function* () {
       let roomId: string;
       let room: RoomStatus | undefined;
-      if (explicitRoomId) {
+      if (explicitRoomId !== undefined) {
         roomId = explicitRoomId;
         explicitRoomId = undefined; // Rooms change when a streamer restarts; look it up on reconnects.
       } else {
@@ -254,6 +255,8 @@ const run = (
         if (!room.isLive) return yield* new UserOffline({ username });
         roomId = room.roomId;
       }
+      // Explicit IDs and custom TikTokWeb layers can bypass the built-in lookup.
+      if (!isRoomId(roomId)) return yield* new TikTokRequestError({ message: "Invalid TikTok room ID" });
       const ttwid = yield* getTtwid(refreshTtwid);
       refreshTtwid = false;
       return yield* runSocket(roomId, room, ttwid).pipe(
