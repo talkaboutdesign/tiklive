@@ -133,4 +133,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the checks, tests and workflow.
 
 ## License
 
-[MIT](LICENSE). Copyright 2026 Talkabout Design LLC.
+[MIT](LICENSE). Copyright 2026 [@talkaboutdesign](https://x.com/talkaboutdesign).

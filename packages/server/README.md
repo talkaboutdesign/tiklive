@@ -38,4 +38,4 @@ Before, these were `@tiklive/server` (now `tiklive`), `@tiklive/server/node` and
 - [Overlays](https://github.com/talkaboutdesign/tiklive/blob/main/docs/user/overlays.md)
 - [Wire protocol](https://github.com/talkaboutdesign/tiklive/blob/main/docs/PROTOCOL.md)
 
-Licensed under MIT.
+Licensed under MIT. Copyright 2026 [@talkaboutdesign](https://x.com/talkaboutdesign).
