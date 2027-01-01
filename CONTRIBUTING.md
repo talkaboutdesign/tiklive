@@ -96,8 +96,8 @@ Contributors add a changeset in any PR that changes the published `tiklive` pack
 the bump (patch, minor or major), write a one-line summary, and commit the generated `.changeset/*.md` file.
 
 Only the maintainer merges to `main`. Only `tiklive` is published. It includes the private workspaces,
-dashboard, overlays, package README and license. Scheduled nightlies run at most every six hours.
-The stable workflow promotes the latest nightly on Mondays or when run manually.
+dashboard, overlays, package README and license. Adding or updating a `tiklive` changeset on `main` triggers
+CI and a nightly release. The maintainer promotes the latest nightly to stable manually.
 See the [release runbook](docs/operations/release.md).
 
 ## Reporting problems

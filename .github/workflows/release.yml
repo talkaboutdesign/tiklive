@@ -1,29 +1,12 @@
 name: Release
 
-# Two channels, both from main, with no approvals:
-#
-# - Nightly: at most every six hours, on a schedule, when main has new commits
-#   since the last nightly and pending changesets (merging a PR doesn't build
-#   one by itself, like T3 Code). CI runs first. The
-#   changesets are versioned as a snapshot (0.6.0-nightly.20261012173210)
-#   without committing anything, `tiklive` is published under the npm
-#   `nightly` dist-tag, and the commit gets a GitHub prerelease with the notes.
-# - Stable: every Monday at 14:45 UTC when the latest nightly hasn't been
-#   released yet, or by hand with Actions → Release → Run workflow, channel
-#   "stable". Promotes the latest nightly: on that nightly's commit it runs
-#   `changeset version`, merges the version commit into main, publishes `tiklive` to `latest` and
-#   creates the vX.Y.Z GitHub Release. Commits merged after that nightly wait
-#   for the next one.
-#
-# Run it with channel "nightly" to build a nightly of main right away, for
-# example to retry a failed one.
-
+# Only a changeset push to main can start an automatic nightly. Stable is manual.
 on:
-  schedule:
-    # Hourly, off the busy top of the hour. The gate job decides whether a nightly is due.
-    - cron: "17 * * * *"
-    # Weekly stable release. The jobs below compare github.event.schedule to this exact string.
-    - cron: "45 14 * * 1"
+  push:
+    branches: [main]
+    paths:
+      - ".changeset/*.md"
+      - "!.changeset/README.md"
   workflow_dispatch:
     inputs:
       channel:
@@ -34,74 +17,50 @@ on:
 
 # Stable has its own group, so a newer nightly never replaces a queued stable run.
 concurrency:
-  group: release-${{ (inputs.channel == 'stable' || github.event.schedule == '45 14 * * 1') && 'stable' || 'nightly' }}
+  group: release-${{ inputs.channel || 'nightly' }}
   cancel-in-progress: false
 
-# Read-only by default. Each job asks for what its steps need below, so only the
-# jobs that push or publish get write access, and only they get id-token.
 permissions:
   contents: read
 
 jobs:
-  # Hourly scheduled runs only: a nightly is due when the last one is at least six hours old
-  # and main has moved since. Manual runs skip this and always build.
   gate:
-    name: Nightly due?
-    if: github.event_name == 'schedule' && github.event.schedule != '45 14 * * 1'
-    permissions:
-      contents: read
+    name: Release due?
+    if: github.triggering_actor == github.repository_owner && github.ref == 'refs/heads/main' && !github.event.deleted
     runs-on: ubuntu-latest
     outputs:
-      due: ${{ steps.check.outputs.due }}
+      nightly: ${{ steps.check.outputs.nightly }}
+      promote: ${{ steps.check.outputs.promote }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0 # history and tags
+          fetch-depth: 0 # compare the push and the latest nightly
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: package.json
       - id: check
         env:
-          GH_TOKEN: ${{ github.token }}
-          MIN_GAP_SECONDS: 21600
-        run: |
-          set -euo pipefail
-          last=$(gh release list --limit 50 --json tagName,publishedAt,isPrerelease \
-            --jq '[.[] | select(.isPrerelease and (.tagName | test("^v.*-nightly\\.")))] | sort_by(.publishedAt) | last | .tagName // ""')
-          if [[ -z "$last" ]]; then
-            echo "No nightly yet."
-            echo "due=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          published=$(gh release view "$last" --json publishedAt --jq .publishedAt)
-          age=$(( $(date +%s) - $(date -d "$published" +%s) ))
-          if (( age < MIN_GAP_SECONDS )); then
-            echo "$last is $(( age / 60 )) minutes old. Waiting for the six-hour gap."
-            echo "due=false" >> "$GITHUB_OUTPUT"
-          elif git merge-base --is-ancestor HEAD "$last"; then
-            echo "Nothing merged since $last."
-            echo "due=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "New commits since $last."
-            echo "due=true" >> "$GITHUB_OUTPUT"
-          fi
+          CHANNEL: ${{ inputs.channel || 'nightly' }}
+          BEFORE: ${{ github.event.before }}
+        run: bun scripts/release-plan.ts >> "$GITHUB_OUTPUT"
 
   ci:
     name: CI
     needs: gate
-    if: ${{ !cancelled() && !failure() && inputs.channel != 'stable' && github.event.schedule != '45 14 * * 1' && (github.event_name != 'schedule' || needs.gate.outputs.due == 'true') }}
-    permissions:
-      contents: read # ci.yml is read-only, and a called workflow can't get more than its caller grants
+    if: needs.gate.outputs.nightly == 'true'
     uses: ./.github/workflows/ci.yml
 
   nightly:
     name: Nightly
     needs: ci
-    # Scheduled runs act as whoever last changed the cron line, which is the owner. The
-    # `release` environment (which holds the secrets and the npm trusted publisher) allows only main.
-    if: ${{ !cancelled() && needs.ci.result == 'success' && github.triggering_actor == github.repository_owner && github.ref == 'refs/heads/main' }}
+    if: needs.ci.result == 'success' && github.triggering_actor == github.repository_owner && github.ref == 'refs/heads/main'
     permissions:
       contents: read # checkout, build and npm publish. Nothing is pushed.
       id-token: write # npm trusted publishing (OIDC) + provenance
       pull-requests: read # changelog-github looks up the PRs in the release range
-    environment: release
+    environment:
+      name: release # npm trusted publishing
+      deployment: false
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
@@ -131,41 +90,39 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }} # @changesets/changelog-github looks up PRs
         run: |
           set -euo pipefail
-          if [[ -z "$(find .changeset -name '*.md' ! -name README.md)" ]]; then
-            echo "No pending changesets, so there is nothing to release."
-            exit 0
-          fi
           bun run changeset version --snapshot nightly
-          echo "version=$(jq -r .version packages/server/package.json)" >> "$GITHUB_OUTPUT"
+          version=$(jq -er .version packages/server/package.json)
+          if [[ "$version" != *-nightly.* ]]; then
+            echo "::error::Changesets did not produce a nightly version for tiklive."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      - if: steps.version.outputs.version
-        run: bun run build
-
-      - if: steps.version.outputs.version
-        run: bun run release
+      - run: bun run build
+      - run: bun run release
 
       # The snapshot's changelog isn't committed, so the notes travel as an artifact.
       - name: Write release notes
-        if: steps.version.outputs.version
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: awk -v v="## $VERSION" '$0==v{f=1;next} /^## /{f=0} f' packages/server/CHANGELOG.md > notes.md
 
-      - if: steps.version.outputs.version
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-notes
           path: notes.md
 
   stable:
     name: Stable
-    # By hand, or from the weekly schedule.
-    if: (inputs.channel == 'stable' || github.event.schedule == '45 14 * * 1') && github.triggering_actor == github.repository_owner && github.ref == 'refs/heads/main'
+    needs: gate
+    if: inputs.channel == 'stable' && needs.gate.outputs.promote != '' && github.triggering_actor == github.repository_owner && github.ref == 'refs/heads/main'
     permissions:
       contents: write # pushes the version commit to main, then the tag
       id-token: write # npm trusted publishing (OIDC) + provenance
       pull-requests: read # changelog-github looks up the PRs in the release range
-    environment: release
+    environment:
+      name: release # npm trusted publishing
+      deployment: false
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
@@ -197,27 +154,15 @@ jobs:
         id: version
         env:
           GITHUB_TOKEN: ${{ github.token }} # @changesets/changelog-github looks up PRs
-          EVENT: ${{ github.event_name }}
+          NIGHTLY: ${{ needs.gate.outputs.promote }}
         run: |
           set -euo pipefail
-          nightly=$(git tag --list 'v*-nightly.*' --sort=-v:refname | head -n 1)
-          if [[ -z "$nightly" && "$EVENT" == "schedule" ]]; then
-            echo "No nightly to promote."
-            exit 0
-          fi
-          if [[ -z "$nightly" ]]; then
-            echo "::error::No nightly to promote. Merge a change with a changeset into main first."
-            exit 1
-          fi
-          version=${nightly#v}
+          version=${NIGHTLY#v}
           version=${version%%-*}
+          # A retry can reuse a gate decision from before the tag was pushed.
           if git rev-parse -q --verify "refs/tags/v$version" > /dev/null; then
-            if [[ "$EVENT" == "schedule" ]]; then
-              echo "Nothing new: $nightly was already released as v$version."
-              exit 0
-            fi
-            echo "::error::$nightly was already released as v$version. Merge a new change to get a new nightly."
-            exit 1
+            echo "Already released as v$version."
+            exit 0
           fi
 
           if [[ "$(jq -r .version packages/server/package.json)" == "$version" ]]; then
@@ -225,10 +170,10 @@ jobs:
             sha=$(git log -1 --format=%H --grep="^Release: v$version\$")
             echo "Resuming the release of v$version from $sha"
           else
-            echo "Promoting $nightly ($(git rev-parse "$nightly^{commit}"))"
+            echo "Promoting $NIGHTLY ($(git rev-parse "$NIGHTLY^{commit}"))"
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git switch --detach "$nightly"
+            git switch --detach "$NIGHTLY"
             bun install --frozen-lockfile
             bun run version-packages
             git add -A
@@ -243,7 +188,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
-      # The steps below are skipped when the weekly run found nothing new.
+      # Skip the remaining steps if another run already released the version.
       - if: steps.version.outputs.version
         run: bun install --frozen-lockfile
       - if: steps.version.outputs.version
@@ -264,11 +209,14 @@ jobs:
           name: release-notes
           path: notes.md
 
-  # Nightlies are prereleases, never marked latest.
+  # Only record a deployment after the npm publishing job succeeds with a version.
   github-release:
     name: GitHub Release
     needs: [nightly, stable]
     if: ${{ !failure() && !cancelled() && (needs.nightly.outputs.version != '' || needs.stable.outputs.version != '') }}
+    environment:
+      name: release
+      url: ${{ github.server_url }}/${{ github.repository }}/releases/tag/v${{ needs.nightly.outputs.version || needs.stable.outputs.version }}
     permissions:
       contents: write # pushes the vX.Y.Z tag and creates the GitHub Release
     runs-on: ubuntu-latest
