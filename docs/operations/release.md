@@ -5,12 +5,8 @@
 tiklive ships as one npm package, `tiklive`. Releases use
 [Changesets](https://github.com/changesets/changesets) and GitHub Actions, on two channels, with no approvals:
 
-- **Nightly:** built on a schedule, at most every six hours, when `main` has new commits and pending changesets.
-  Merging a PR doesn't build one by itself.
-- **Stable:** every Monday, the latest nightly is promoted if it hasn't been released yet. One button does the
-  same at any other time.
-
-This follows [T3 Code's release flow](https://github.com/pingdotgg/t3code/blob/main/docs/operations/release.md).
+- **Nightly** runs when a push to `main` adds or updates a `tiklive` changeset.
+- **Stable** promotes the latest nightly when the maintainer runs the workflow manually.
 
 ## Changesets
 
@@ -28,28 +24,27 @@ license and bundled overlays ship with `tiklive`, so include a changeset when ed
 
 ## Nightly
 
-Only the maintainer can merge to `main`: they're the only collaborator with write access. CI (`ci.yml`) runs on
-every push to `main`, but releasing is separate. The **Release** workflow (`release.yml`) runs every hour, and its
-first job decides whether a nightly is due: the last nightly is at least six hours old and `main` has commits it
-doesn't have. Otherwise the run stops there, so a busy day of merges makes at most four nightlies, and a quiet day
-none. When one is due:
+Neither channel runs on a timer. Pull requests run CI as usual. On `main`, GitHub starts **Release** only for
+pushes that touch `.changeset/*.md` (excluding `README.md`) or a manual request. The first job checks that the
+push added or updated a patch, minor or major bump for `tiklive` since the last nightly. Deletions, empty
+changesets and commits already covered by a nightly stop there. An unchanged pending changeset can't trigger
+another nightly on an unrelated merge.
 
-1. CI runs against `main`'s head commit. If it fails, nothing ships.
-2. With pending changesets, `changeset version --snapshot nightly` versions them as a nightly of the next version,
+1. Release calls **CI** once for the eligible commit on `main`. If any check fails, nothing ships.
+2. `changeset version --snapshot nightly` versions the pending changesets as a nightly of the next version,
    for example `0.6.0-nightly.20261012173210` while `0.6.0` is pending. Nothing is committed: the changesets
    stay pending on `main` until a stable release.
 3. `tiklive` is published under the npm `nightly` dist-tag (`npx tiklive@nightly`). `latest` doesn't move.
 4. The commit is tagged `vX.Y.Z-nightly.<timestamp>` and gets a GitHub prerelease with the pending changelog.
    Prereleases are never marked latest.
 
-To build a nightly of `main` right away (to ship sooner than the schedule, or to retry a failed one): Actions → **Release** →
-**Run workflow** on `main`, channel `nightly`.
+To retry a failed nightly, choose Actions → **Release** → **Run workflow** on `main`, channel `nightly`.
+The retry checks all changesets since the last nightly and still requires passing CI.
 
 ## Stable
 
-The **Release** workflow runs a stable release every Monday at 14:45 UTC. If the latest nightly was already released,
-there's nothing new and the run does nothing. To release at another time: Actions → **Release** → **Run workflow** on
-`main`, channel `stable`.
+Choose Actions → **Release** → **Run workflow** on `main`, channel `stable`. If there is no nightly or its
+stable tag already exists, the workflow stops before the publishing job.
 
 A stable release promotes the **latest nightly**, not the tip of `main`, so a stable release only ships code that already ran as a nightly. Changes merged after that nightly
 wait for the next release.
@@ -60,12 +55,12 @@ wait for the next release.
 2. `tiklive` is published to npm under `latest` (trusted publishing, OIDC, no tokens).
 3. The `vX.Y.Z` GitHub Release is created on that commit with the server's changelog as notes.
 
-To change what the stable release contains, change what's on `main` and wait for (or start) the next nightly.
+To change what the stable release contains, merge the change with a changeset and promote the resulting nightly.
 
 ### When something fails
 
-- **CI fails on a push:** no nightly was published. Fix it in a new PR.
-- **A nightly fails to publish:** run **Release** with channel `nightly`. A new nightly version is cut each run.
+- **CI fails on a push:** fix it in a new PR. If the fix needs no changeset, retry the nightly manually.
+- **A nightly fails to publish:** run **Release** with channel `nightly`.
 - **The version commit can't be merged into `main`** (a conflict): nothing was published. Fix `main`, wait for the
   next nightly, and promote that.
 - **npm publish fails after the version commit:** fix the cause, then use **Re-run failed jobs**, or run
@@ -79,8 +74,9 @@ Useful commands:
 
 ## Environment and secrets
 
-The release jobs run in a GitHub environment named `release`. It allows only the `main` branch and has no required
-reviewers, and only the maintainer can push to `main`. Publishing needs no secrets.
+Only the maintainer can push to `main`. The GitHub environment named `release` allows only `main` and has no
+required reviewers. Both npm jobs use this environment for trusted publishing with deployment tracking disabled.
+GitHub records a deployment when the **GitHub Release** job starts after a successful publish with a version.
 
 npm's trusted publisher for `tiklive` is set to GitHub repository `talkaboutdesign/tiklive`, workflow
 `release.yml`, environment `release`, and allows direct publishing (not stage-only).
